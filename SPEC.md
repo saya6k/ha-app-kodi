@@ -136,6 +136,8 @@ HA의 네트워크 저장소는 HA Core가 아니라 **Supervisor `/mounts`** �
   (Kodi `sources.xml` 또는 JSON-RPC `Files.AddMedia` 사용; 사용자 기존 소스는 보존).
 - `usage: backup` 마운트는 Kodi 미디어 경로로 직접 공유할 수 없다. 필요하면 HA에서
   같은 서버/공유를 `usage: media` 또는 `share`로 별도 마운트한다(Supervisor 제약).
+- `usage: backup` 마운트를 Kodi에 노출하려고 앱이 직접 마운트하거나 Supervisor API로
+  우회하지 않는다(자격 증명·마운트 수명주기는 Supervisor 책임).
 - Kodi 자체의 SMB/NFS/UPnP 클라이언트도 사용할 수 있지만, 이 프로젝트의 기본
   경로는 HA Network Storage 공유(`/media`, `/share`)이다.
 
@@ -145,6 +147,25 @@ HA의 네트워크 저장소는 HA Core가 아니라 **Supervisor `/mounts`** �
 - HA에서 `usage: media` 마운트 추가 → Kodi 컨테이너 `/media/<name>`에 파일 표시 및 재생.
 - 마운트 중지/비활성 시 Kodi가 크래시하지 않고 소스만 비어 있음.
 - `read_only: true` 마운트에서 Kodi 쓰기 시도가 실패하고, 읽기는 정상.
+
+### 5.4 Kodi 미디어 소스 경로 원칙
+
+Kodi는 미디어를 "마운트"해서 재생하는 것이 아니라 **소스 경로**를 읽는다. 이 앱에서
+소스 경로는 컨테이너 내부 경로를 기준으로 하며, 호스트 경로(`/mnt/data/...`)나
+Supervisor 내부 경로를 쓰지 않는다.
+
+| 경로 | 성격 | Kodi 사용 원칙 |
+| --- | --- | --- |
+| `/media/<name>` | HA Network Storage `usage: media` | **미디어 라이브러리 기본 루트**(영화/드라마/음악) |
+| `/share/<name>` | HA Network Storage `usage: share` | 공유 파일/녹화/다운로드 등 미디어 보조 경로 |
+| `/data/.kodi` | 앱 전용 데이터 | Kodi 프로필·DB·썸네일·로그 전용. 미디어 저장 경로로 쓰지 않음 |
+| `/data` | 앱 전용 데이터 | 영속 데이터. HA 백업에 포함(캐시 제외 검토) |
+| `smb://`, `nfs://`, `upnp://` 등 | Kodi VFS 원격 소스 | Kodi가 직접 접속(OS 마운트 아님). 자격 증명은 Kodi 프로필에 저장됨 |
+
+- Kodi `sources.xml`에는 `/media/...`, `/share/...` 컨테이너 경로를 기록한다.
+- 같은 공유를 Kodi VFS로 직접 접속하는 것도 가능하지만, 기본 정책은 HA Supervisor
+  마운트(`/media`, `/share`)를 통한 단일 경로 사용이다.
+- 마운트 이름은 HA에서 붙인 `<name>`을 그대로 사용한다(예: `/share/Temp`).
 
 ## 6. HA App 계약
 
@@ -260,6 +281,22 @@ HA의 네트워크 저장소는 HA Core가 아니라 **Supervisor `/mounts`** �
   불가한 항목과 사유를 문서화한다. AppArmor 프로파일 적용도 검토한다.
 - 앱은 HA 토큰/네트워크 저장소 자격 증명을 저장하지 않는다. `hassio_api`는 기본 불필요.
 - 보안 등급 영향(Supervisor security rating)을 DOCS에 명시한다.
+
+### 8.1 HA 사용자/인증/권한과의 공유 범위
+
+Kodi 앱은 HA의 사용자 풀이나 다른 앱의 권한을 자동으로 상속하지 않는다. Supervisor는
+앱마다 별도 컨테이너·계정·권한 집합을 부여한다.
+
+| 항목 | 공유 여부 | 설명/정책 |
+| --- | --- | --- |
+| HA 사용자 계정/로그인(People, Users) | 기본 공유 안 함 | Kodi 프로필/잠금은 Kodi 자체 프로필(`/data/.kodi`)로 관리. HA 계정과 자동 SSO 없음 |
+| HA `auth_api` 자격 증명 검증 | 선택(미사용) | 앱이 `auth_api: true`일 때 Supervisor `/auth`로 HA 사용자명/비밀번호를 검증할 수 있으나, Kodi 프로필 잠금과 연결하려면 별도 Kodi 애드온/스크립트 개발 필요 |
+| `homeassistant_api` (Core API 프록시) | 미사용(false) | 켜면 앱이 HA 관리자로 동작하므로 보안상 기본 비활성. 필요 시 HA가 Kodi를 제어하는 공식 Kodi 연동(JSON-RPC)을 HA 쪽에서 구성 |
+| `hassio_api` / `hassio_role` | 미사용(false) | `/mounts` API 조회는 `manager` 역할이 필요해 보안 등급이 낮아짐. `/media`·`/share` 파일시스템 경로와 `/proc/self/mountinfo`로 충분하므로 API 권한 불필요 |
+| Linux capabilities / `privileged` | 앱별 독립 | 다른 앱(Assist Satellite 등)의 권한을 물려받지 않음. Kodi 앱 자체의 `full_access`(초안) 또는 Phase 3의 `devices`/`udev`/`privileged` 조합으로만 부여 |
+| HA 오디오(PulseAudio, `audio: true`) | 선택(미사용) | 기본은 ALSA HDMI 직접 사용. 필요 시 `audio: true`로 HA 오디오 장치를 공유할 수 있으나 LVA Assist Satellite 앱과 출력 장치 공유 정책을 별도 설계해야 함 |
+| Network Storage 자격 증명/uid·gid | Supervisor가 관리 | Kodi 앱은 마운트된 경로만 사용. 마운트 소유권/읽기 전용은 Supervisor 마운트 옵션을 따르고, 앱 컨테이너는 root로 실행되어 접근 |
+| HA 장기 액세스 토큰 | 기본 저장 안 함 | Kodi 내부 HA 연동 애드온이 필요하면 해당 애드온 설정(=`/data/.kodi`)에 최소 권한 토큰을 두는 방안을 별도 검토. 앱 `config.yaml`/옵션에는 두지 않음 |
 
 ## 9. 검증 및 인수 기준
 
