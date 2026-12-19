@@ -1,0 +1,45 @@
+---
+name: Kodi
+version: dev
+slug: kodi
+description: >-
+  Experimental Kodi media center for Home Assistant OS on Raspberry Pi 5:
+  HDMI KMS/GBM output, HDMI-CEC remote, HDMI audio and HEVC hardware decoding.
+url: https://github.com/saya6k/ha-app-kodi
+stage: experimental
+arch:
+  - aarch64
+machine:
+  - raspberrypi5-64
+init: false
+startup: application
+boot: auto
+host_network: true
+udev: true
+# DRAFT: full_access is the simplest way to reach DRM/KMS, CEC, ALSA, V4L2 and
+# input devices during Phase 1 bring-up. It requires Protection mode off.
+# Phase 3 will evaluate narrowing this with devices/video/privileged.
+full_access: true
+map:
+  - media: rw
+  - share: rw
+options:
+  hdmi_port: auto
+  audio_device: ""
+  cec_enabled: true
+  cec_port: auto
+  hardware_decode: auto
+  webserver: true
+  webserver_port: 8080
+  log_level: info
+  extra_args: ""
+schema:
+  hdmi_port: list(auto|hdmi0|hdmi1)
+  audio_device: str?
+  cec_enabled: bool
+  cec_port: list(auto|cec0|cec1)
+  hardware_decode: list(auto|hevc|off)
+  webserver: bool
+  webserver_port: int(1,65535)
+  log_level: list(debug|info)
+  extra_args: str?

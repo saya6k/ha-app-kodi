@@ -1,0 +1,12 @@
+# Agent scaffolding (per-developer tooling)
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.agents/
+.claude/
+.gemini/
+__pycache__/
+*.pyc
+
+# PoC scratch output
+poc/out/

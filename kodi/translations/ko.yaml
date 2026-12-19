@@ -1,0 +1,38 @@
+---
+configuration:
+  hdmi_port:
+    name: HDMI 포트
+    description: >-
+      Kodi 영상 출력에 사용할 HDMI 포트 (auto, hdmi0, hdmi1).
+  audio_device:
+    name: ALSA 오디오 장치
+    description: >-
+      Kodi 오디오 출력 ALSA 장치. 비우면 HDMI PCM을 자동 감지합니다.
+  cec_enabled:
+    name: HDMI-CEC 리모컨
+    description: >-
+      HDMI-CEC로 TV 리모컨을 사용해 Kodi를 조작합니다.
+  cec_port:
+    name: HDMI-CEC 어댑터
+    description: >-
+      사용할 CEC 어댑터 (auto, cec0, cec1).
+  hardware_decode:
+    name: 하드웨어 디코딩
+    description: >-
+      하드웨어 영상 디코딩 모드: auto, hevc(Raspberry Pi 5 rpi-hevc-dec), off.
+  webserver:
+    name: Kodi 웹 서버
+    description: >-
+      LAN 원격 제어를 위한 Kodi HTTP/JSON-RPC 서버를 켭니다.
+  webserver_port:
+    name: Kodi 웹 서버 포트
+    description: >-
+      Kodi HTTP/JSON-RPC 서버 포트 (기본 8080).
+  log_level:
+    name: 로그 수준
+    description: >-
+      앱 로그 상세 수준 (info 또는 debug).
+  extra_args:
+    name: 추가 Kodi 인자
+    description: >-
+      Kodi에 전달할 추가 명령행 인자.

@@ -1,0 +1,39 @@
+---
+configuration:
+  hdmi_port:
+    name: HDMI port
+    description: >-
+      HDMI output used for Kodi video (auto, hdmi0 or hdmi1).
+  audio_device:
+    name: ALSA audio device
+    description: >-
+      ALSA output device for Kodi. Leave empty to auto-detect the HDMI PCM.
+  cec_enabled:
+    name: HDMI-CEC remote
+    description: >-
+      Control Kodi with the TV remote over HDMI-CEC.
+  cec_port:
+    name: HDMI-CEC adapter
+    description: >-
+      CEC adapter to use (auto, cec0 or cec1).
+  hardware_decode:
+    name: Hardware decoding
+    description: >-
+      Hardware video decoding mode: auto, hevc (Raspberry Pi 5 rpi-hevc-dec)
+      or off.
+  webserver:
+    name: Kodi web server
+    description: >-
+      Enable Kodi's HTTP/JSON-RPC server for LAN remote control.
+  webserver_port:
+    name: Kodi web server port
+    description: >-
+      Port for Kodi's HTTP/JSON-RPC server (default 8080).
+  log_level:
+    name: Log level
+    description: >-
+      Application log verbosity (info or debug).
+  extra_args:
+    name: Extra Kodi arguments
+    description: >-
+      Additional command line arguments passed to Kodi.

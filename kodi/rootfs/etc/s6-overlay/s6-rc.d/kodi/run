@@ -1,0 +1,32 @@
+#!/command/with-contenv bashio
+# shellcheck shell=bash
+# ==============================================================================
+# DRAFT launcher for the Kodi Home Assistant app (PLAN.md Phase 1).
+#
+# TODO Phase 1:
+#   - verify the exact Kodi GBM entrypoint/flags for the chosen runtime
+#   - seed guisettings.xml/advancedsettings.xml from app options
+#     (ALSA HDMI device, CEC adapter, hardware decoding, webserver)
+#   - select DRM connector / CEC adapter / ALSA device for hdmi_port
+# ==============================================================================
+set -euo pipefail
+
+export HOME=/data
+mkdir -p /data/.kodi
+
+log_level="$(bashio::config 'log_level' 'info')"
+extra_args="$(bashio::config 'extra_args' '')"
+
+args=(--standalone --windowing=gbm)
+if [ "${log_level}" = "debug" ]; then
+    args+=(--debug)
+fi
+if [ -n "${extra_args}" ]; then
+    # Deliberate word splitting: extra_args is a user-supplied argument list.
+    # shellcheck disable=SC2206
+    extra=( ${extra_args} )
+    args+=("${extra[@]}")
+fi
+
+bashio::log.info "Starting Kodi (draft): ${args[*]}"
+exec /usr/lib/kodi/kodi.bin "${args[@]}"
