@@ -47,6 +47,20 @@ H.264 하드웨어 디코더는 없음(Pi 5 특성).
 Assist Satellite 앱은 이 HA 오디오(PulseAudio)를 사용하고, Kodi 앱은 ALSA HDMI를
 직접 사용하는 분리 구성을 기본으로 한다.
 
+## Home Assistant Network Storage 마운트 (`/api/mounts`)
+
+ Supervisor `/mounts` 응답 (요약):
+
+| 이름 | 타입 | usage | state | user_path | 비고 |
+| --- | --- | --- | --- | --- | --- |
+| `NAS_Backup` | cifs (NAS_IP/Backups) | `backup` | active | `null` | `default_backup_mount`, `/share`·`/media`에 노출 안 됨 |
+| `Temp` | cifs (NAS_IP/Temp) | `share` | active | `/share/Temp` | HA SSH 앱 컨테이너 `/share/Temp`에서 실제 파일 확인 (약 595 GB 여유) |
+
+Supervisor `mount.py` 기준 `media` → `<media>/<name>`, `share` → `<share>/<name>`,
+`backup` → 경로 없음. 따라서 Kodi 앱이 `map: media:rw, share:rw`를 가지면 HA UI에서
+추가한 Media/Share 네트워크 저장소가 별도 인증 없이 Kodi에 `/media/<name>`,
+`/share/<name>`로 보인다. (SPEC.md §5)
+
 ## 아직 확인하지 않은 것 (Phase 0에서 컨테이너로 실행 필요)
 
 HA SSH 애드온 컨테이너에서는 `/dev`와 호스트 프로세스가 보이지 않으므로 다음은

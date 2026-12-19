@@ -28,10 +28,16 @@ Home Assistant OS(Raspberry Pi 5)에서 Kodi를 실행하는 앱입니다.
 | `log_level` | `info` | 앱 로그 수준 (`debug`, `info`) |
 | `extra_args` | (없음) | Kodi 실행 인자 추가 |
 
-## 데이터
+## 데이터와 네트워크 저장소
 
 - Kodi 프로필과 라이브러리 DB는 앱 데이터(`/data/.kodi`)에 저장됩니다.
 - `/media`와 `/share`가 마운트됩니다.
+- Home Assistant에서 **설정 → 시스템 → 저장소 → 네트워크 저장소 추가**로 만든 마운트 중
+  용도가 **Media**인 것은 `/media/<이름>`, **Share**인 것은 `/share/<이름>` 경로로
+  Kodi에서 바로 보입니다. 자격 증명은 Home Assistant(Supervisor)가 관리하므로 Kodi에
+  따로 입력할 필요가 없습니다. Kodi의 파일 관리자/소스 추가에서 해당 경로를 선택하세요.
+- 용도가 **Backup**인 마운트는 백업 전용이라 `/media`·`/share`에 노출되지 않습니다.
+  Kodi 미디어로 쓰려면 같은 공유를 Media 또는 Share 용도로 추가하세요.
 
 ## 알려진 제약
 

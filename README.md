@@ -1,11 +1,13 @@
 # ha-app-kodi
 
 Home Assistant OS에서 **Kodi를 HA App(Supervisor 컨테이너)** 으로 실행하기 위한
-초안 저장소입니다. 아직 구현 전 단계이며, 설계·조사 결과·단계별 계획은
-[PLAN.md](PLAN.md), HA OS Pi 5 실측값은 [poc/RESULTS.md](poc/RESULTS.md)에 있습니다.
+초안 저장소입니다. 아직 구현 전 단계이며, 상세 설계는 [SPEC.md](SPEC.md),
+단계별 계획은 [PLAN.md](PLAN.md), HA OS Pi 5 실측값은
+[poc/RESULTS.md](poc/RESULTS.md)에 있습니다.
 
 - App 초안: [kodi/](kodi/) (`config.yaml`, `Dockerfile`, s6 `rootfs/`, `DOCS.md`)
 - App 문서: [kodi/DOCS.md](kodi/DOCS.md)
+- 상세 설계: [SPEC.md](SPEC.md)
 - 계획/로드맵: [PLAN.md](PLAN.md)
 
 ## 목표

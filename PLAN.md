@@ -18,6 +18,8 @@ TV에 HDMI로 연결된 Pi 5에서 일반 Kodi 미디어 센터처럼 동작해�
 6. 영속 데이터 — Kodi 프로필/라이브러리 DB를 `/data`에 저장하고 HA 백업에 포함
 7. 기존 HA OS 기능과 공존 — 특히 Assist Satellite 앱(LVA)의 USB 마이크/스피커
    오디오 경로와 Kodi HDMI 오디오 경로 분리
+8. HA Network Storage 공유 — HA에서 추가한 Media/Share 마운트를 Kodi가
+   `/media/<name>`, `/share/<name>`로 접근 (SPEC.md §5 참조)
 
 범위 밖(초기): DRM 콘텐츠 재생, Dolby Vision, Pi 5 이외 보드 최적화,
 LVA/Assist 위성 기능을 Kodi에 통합하는 작업. Kodi 앱은 미디어 센터 역할에 집중한다.
@@ -61,7 +63,7 @@ Pi 5 미디어 특성(계획에 반영):
 
 ## 3. 아키텍처 (목표)
 
-```
+```text
 ┌──────────────────────────── Home Assistant OS (Pi 5) ────────────────────────────┐
 │ Supervisor                                                                         │
 │   ├─ app: kodi (이 프로젝트)   host_network, full_access, udev                     │
@@ -160,8 +162,10 @@ Kodi, libcec, libinput/udev, ALSA.
 - [ ] Kodi JSON-RPC/HTTP(8080) 및 EventServer(9777) 동작, LAN 원격 앱 연결.
 - [ ] `/data/.kodi` 프로필 영속화, 앱 재시작/HA 재부팅 후 유지.
 - [ ] 앱 시작/중지/재시작, 로그, HA 백업 포함 여부 확인.
+- [ ] HA Network Storage(`usage: share`/`media`) 파일이 `/share/<name>`,
+  `/media/<name>`로 보이고 Kodi에서 재생되는지 확인 (`backup` 용도는 제외).
 - 성공 기준: TV에 Kodi 홈 표시, CEC 리모컨으로 탐색·재생 가능, 오디오 출력 정상,
-  재부팅 후 설정 유지, HA 앱 수명주기 정상.
+  재부팅 후 설정 유지, HA 앱 수명주기 정상, HA Network Storage 파일 재생 가능.
 
 ### Phase 2 — 하드웨어 디코딩/미디어 품질
 
