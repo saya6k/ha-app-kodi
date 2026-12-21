@@ -284,6 +284,9 @@ Supervisor 내부 경로를 쓰지 않는다.
   `libcec7 7.0.0-1+rpt1`이 있고, `kodi-bin`은 rpt `libavfilter10`에 의존한다.
   V4L2 Request HEVC 실제 동작은 Phase 0에서 확인한다. 후보 비교와 폴백은 PLAN.md §3.
 - HW 디코딩 on/off는 Kodi GUI 설정으로 한다(앱 옵션 없음, §6.2).
+- 디코더 프레임 버퍼: rpi-ffmpeg는 `/dev/dma_heap/vidbuf_cached`(Pi 5에서는 system heap)를 찾고
+  없으면 `linux,cma`를 쓴다. HAOS CMA는 64 MB라 부족하고 컨테이너에서 노드를 만들 수 없으므로,
+  앱은 `LD_PRELOAD` shim으로 그 경로를 `/dev/dma_heap/system`으로 돌린다(실측: poc/RESULTS.md).
 - 검증: 4K HEVC 8/10-bit 샘플, Kodi 디버그 OSD의 하드웨어 디코드 표시,
   `/dev/video19` 사용, CPU 사용률/드롭프레임 측정.
 

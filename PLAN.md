@@ -106,7 +106,7 @@ CEC/V4L2/ALSA를 실제로 쓸 수 있는지, 그리고 런타임이 HW 디코�
 | 후보 0 rpt 빌드가 컨테이너에서 HW 디코드 미동작 | R4 미충족 | Phase 0에서 먼저 확인, A/B 폴백 |
 | LAN/로컬에서 JSON-RPC로 애드온 설치 → 호스트 장악 | 보안 사고 | 웹서버 기본 off·비밀번호 필수, `services.esenabled` 강제 off로 무인증 9090 차단, DOCS 경고(SPEC §8.1) |
 | TV 꺼진 상태로 부팅(HDMI 미연결) | Kodi GBM 실패 → 앱 정지 | Phase 0 확인, 실패 시 Phase 1에서 대기/재시도 처리 |
-| 4K HEVC 재생 시 메모리/CMA 부족 | 재생 실패·OOM | Phase 2에서 측정 |
+| 4K HEVC 재생 시 메모리/CMA 부족 | 재생 실패·OOM | HAOS CMA 64 MB 확인. 디코더 버퍼는 `LD_PRELOAD` shim으로 system heap 사용(poc/RESULTS.md). GBM 스캔아웃 CMA 사용량은 TV 연결 후 측정 |
 | USB 키보드 입력의 HAOS tty1 `ha` CLI 누출 | 의도치 않은 호스트 명령 | Phase 0 확인, 누출 시 USB 키보드 미지원 또는 grab/VT 방안 |
 | HA audio 플러그인이 vc4 HDMI 점유 | Kodi 무음/오디오 초기화 실패 | Phase 0에서 TV 연결 상태로 확인, PulseAudio 경유 등 대안 |
 | HAOS 콘솔/fbcon의 DRM master 점유 | Kodi GBM 시작 실패 | Phase 0 확인 |

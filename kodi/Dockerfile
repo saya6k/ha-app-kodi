@@ -7,6 +7,13 @@
 # through /dev/video19 (SPEC.md §7.2, PLAN.md §3 candidate 0).
 ARG BUILD_FROM=ghcr.io/home-assistant/base-debian:trixie
 
+FROM ${BUILD_FROM} AS shim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends gcc libc6-dev \
+    && rm -rf /var/lib/apt/lists/*
+COPY dmaheap-shim/dmaheap_shim.c /src/
+RUN gcc -O2 -Wall -Werror -shared -fPIC -o /src/dmaheap_shim.so /src/dmaheap_shim.c -ldl
+
 FROM ${BUILD_FROM}
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -44,6 +51,7 @@ RUN \
         alsa-utils \
         cec-utils \
         dbus \
+        ffmpeg \
         fonts-noto-core \
         fonts-noto-mono \
         fonts-roboto-unhinted \
@@ -69,6 +77,7 @@ RUN \
     fi
 
 COPY rootfs /
+COPY --from=shim /src/dmaheap_shim.so /usr/local/lib/dmaheap_shim.so
 
 RUN chmod +x /etc/s6-overlay/s6-rc.d/kodi/run /etc/s6-overlay/s6-rc.d/kodi/finish \
     /usr/local/bin/kodi-probe /usr/local/bin/kodi-apply-settings

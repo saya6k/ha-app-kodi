@@ -11,6 +11,13 @@ set -euo pipefail
 export HOME=/data
 mkdir -p /data/.kodi
 
+# rpi-ffmpeg wants /dev/dma_heap/vidbuf_cached (the system heap on Pi 5) and
+# otherwise falls back to linux,cma, which is too small on HAOS. The container
+# cannot add that node, so a preload shim redirects the path (dmaheap-shim/).
+if [ -e /dev/dma_heap/system ] && [ ! -e /dev/dma_heap/vidbuf_cached ]; then
+    export LD_PRELOAD=/usr/local/lib/dmaheap_shim.so
+fi
+
 # Phase 0 probe mode: keep the container up without Kodi so modetest, cec-ctl,
 # aplay and v4l2-ctl can be run inside it (PLAN.md Phase 0). /share, unlike
 # /data, can be written from the SSH app.

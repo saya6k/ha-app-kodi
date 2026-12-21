@@ -71,7 +71,7 @@ HA SSH 애드온 컨테이너에서는 `/dev`와 호스트 프로세스가 보�
 - [ ] GBM + EGL(V3D)로 실제 화면 출력(`modetest`, `kmscube` 등) — TV 연결 필요
 - [x] HDMI-A-1 / HDMI-A-2 커넥터와 `/dev/cec0`/`/dev/cec1`, ALSA `card0`/`card1`의
       대응 관계 (아래 2026-12-21 결과)
-- [ ] `/dev/video19`(`rpi-hevc-dec`)로 HEVC 샘플 디코드 및 CPU 사용률 — TV 연결 필요
+- [x] `/dev/video19`(`rpi-hevc-dec`)로 HEVC 샘플 디코드 및 CPU 사용률 (ffmpeg, 아래 결과. Kodi 재생은 TV 연결 필요)
 - [ ] `/dev/cec0`/`/dev/cec1`로 TV 리모컨 수신(`cec-ctl` 등) — TV 연결 필요
 - [ ] `/dev/snd/pcmC?D0p`로 `aplay` HDMI 재생 — TV 연결 필요
 - [ ] 컨테이너에서 udev/libinput으로 입력 장치 인식
@@ -115,3 +115,24 @@ HA SSH 애드온 컨테이너에서는 `/dev`와 호스트 프로세스가 보�
   `kodi-apply-settings` 적용 후에는 둘 다 시작하지 않음.
 - zeroconf: `CZeroconfAvahi::createClient() failed` (avahi/D-Bus 없음). D-Bus 미연결 경고 다수(무해).
 - 정지: SIGTERM 후 약 6초 만에 `exited with code 0` — s6 기본 3초였다면 강제 종료됐을 시간.
+
+### HEVC 하드웨어 디코딩 (2026-12-21, ffmpeg `-hwaccel drm`, 화면 출력 없음)
+
+- HAOS의 CMA는 64 MB(`CmaTotal`)이고 평소 여유는 수십 MB 이하다. rpi-ffmpeg는
+  `/dev/dma_heap/vidbuf_cached`가 없으면 `linux,cma`에서 프레임을 할당하므로 1080p HEVC조차
+  `Failed to alloc ... from dma-heap: Cannot allocate memory`로 멈췄다(SIGTERM도 무시).
+- Raspberry Pi OS는 udev로 `vidbuf_cached → system`(Pi 5 HEVC는 IOMMU 뒤)을 만든다. 컨테이너의
+  `/dev/dma_heap`은 읽기 전용, `/run`은 nodev, `mount`는 AppArmor가 거부 → `LD_PRELOAD`
+  shim(`kodi/dmaheap-shim/`)으로 그 경로만 `system`으로 돌려 해결.
+- shim 적용 후 `Hwaccel V4L2 HEVC stateless V4; devices: /dev/media2,/dev/video19`:
+
+| 샘플 (Mac에서 인코딩한 합성 영상) | HW | SW |
+| --- | --- | --- |
+| 4K HEVC Main10 24fps 40 Mb/s | 119 fps (5.0x), user CPU 0.39 s, 오류 0 | 21 fps (0.89x), user CPU 72.6 s |
+| 4K HEVC Main 60fps 40 Mb/s | 146 fps (2.4x), user CPU 0.54 s, 오류 0 | 38 fps (0.63x), user CPU 85.3 s |
+| 1080p HEVC Main10 30fps 15 Mb/s | 450 fps (15x) | 57 fps (1.9x) |
+| 1080p H.264 High 30fps 10 Mb/s | (HW 없음) | 199–223 fps (6.6–7.4x) |
+
+- 결론: 4K HEVC는 HW 디코딩이 필수(SW는 실시간 미달), shim으로 4K60까지 여유. Kodi의 DRM PRIME
+  재생·표시와 GBM 4K 스캔아웃 버퍼(CMA 사용 가능성)는 TV 연결 후 확인.
+- 참고: 같은 시간대에 다른 앱 컨테이너의 python3가 반복 OOM-kill되고 스왑 2.2/2.6 GB 사용 중이었다.

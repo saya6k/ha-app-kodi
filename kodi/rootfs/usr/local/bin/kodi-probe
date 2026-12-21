@@ -41,3 +41,32 @@ section "Kodi binary"
 for k in /usr/lib/*/kodi/kodi.bin; do
     run sh -c "ldd '$k' | grep -E 'cec|avcodec|gbm|EGL|GLES|drm|input'"
 done
+
+section "mounts"
+run sh -c 'ls /media /share'
+run sh -c 'grep -E " /(media|share)" /proc/self/mountinfo'
+
+# Decode benchmarks against samples the user placed in /share/kodi-samples.
+# Full ffmpeg logs go to /share/kodi-samples/logs so a stuck decode can be read
+# from the SSH app while it runs; timeout -s KILL because a stuck V4L2 request
+# decode ignores SIGTERM.
+section "decode"
+logs=/share/kodi-samples/logs
+mkdir -p "$logs"
+for f in /share/kodi-samples/*.mkv; do
+    [ -f "$f" ] || continue
+    name="$(basename "$f" .mkv)"
+    printf '\n--- %s (hwaccel drm)\n' "$name"
+    timeout -s KILL 120 ffmpeg -hide_banner -nostdin -benchmark -loglevel debug \
+        -hwaccel drm -hwaccel_device /dev/dri/renderD128 \
+        -hwaccel_output_format drm_prime -i "$f" -f null - > "$logs/$name.hw.log" 2>&1
+    printf '(exit %s)\n' "$?"
+    grep -E 'bench:|decode errors' "$logs/$name.hw.log"
+    printf '\n--- %s (software)\n' "$name"
+    timeout -s KILL 300 ffmpeg -hide_banner -nostdin -benchmark -i "$f" -f null - \
+        > "$logs/$name.sw.log" 2>&1
+    printf '(exit %s)\n' "$?"
+    grep -E 'bench:|decode errors' "$logs/$name.sw.log"
+done
+
+section "probe done"
