@@ -136,3 +136,26 @@ HA SSH 애드온 컨테이너에서는 `/dev`와 호스트 프로세스가 보�
 - 결론: 4K HEVC는 HW 디코딩이 필수(SW는 실시간 미달), shim으로 4K60까지 여유. Kodi의 DRM PRIME
   재생·표시와 GBM 4K 스캔아웃 버퍼(CMA 사용 가능성)는 TV 연결 후 확인.
 - 참고: 같은 시간대에 다른 앱 컨테이너의 python3가 반복 OOM-kill되고 스왑 2.2/2.6 GB 사용 중이었다.
+
+### Phase 1 기능 테스트 (2026-12-21, HDMI 미연결)
+
+| 항목 | 결과 |
+| --- | --- |
+| `webserver: true` + 빈 비밀번호 | `FATAL: webserver is enabled but webserver_password is empty`, 앱 상태 `error` |
+| JSON-RPC 인증 (LAN, 8080) | 인증 없음/틀린 비밀번호 401, `kodi`/비밀번호 200 (`JSONRPC.Version` 13.5.0) |
+| 9090/tcp, 9777 | LAN에서 닫힘. Kodi 로그에 EventServer/TCP JSON-RPC 미기동 |
+| 옵션 소유 키 | JSON-RPC로 `services.esenabled=true` 설정 → 재시작 후 `false`로 복원 |
+| GUI 소유 키 | `videoplayer.adjustrefreshrate=2` 재시작 후 유지 |
+| `audiooutput.audiodevice` | `ALSA:hdmi:CARD=vc4hdmi0,DEV=0` (미연결 폴백) |
+| 종료 코드 | `Application.Quit` → `exited with code 0` → 앱 `stopped` (watchdog off) |
+| 재시작 | `hab app restart` 약 10초 |
+| HA Kodi 통합 | 호스트/포트/`kodi`/비밀번호로 등록. **`ws_port` 단계**에서 9090 WebSocket 연결 실패 → 빈 값으로 진행하면 HTTP 폴링 모드로 생성. `media_player.volume_set 0.37` → Kodi 음량 37 |
+| Network Storage | 컨테이너에서 `/media/NAS_Media`, `/share/Temp`(cifs) 확인. JSON-RPC `Files.GetDirectory`는 Kodi 소스 밖 경로라 `Invalid params`(정상 제한) |
+| 백업 제외 | 부분 백업 `local_kodi.tar.gz` 85개 항목에 `.kodi/temp`, `userdata/Thumbnails`, `addons/packages` 없음. DB·`guisettings.xml` 포함 |
+| 백업 크기 | 로컬 빌드 앱이라 `image.tar`(~300 MB) 포함, 총 316 MB. 기본 위치가 `NAS_Backup` |
+| 복원 | 백업 후 바꾼 GUI 설정이 앱 단독 복원으로 백업 시점 값으로 돌아오고 앱 `started` |
+| 비밀번호 저장 | `options.json`(백업 포함)에 평문 |
+
+- 같은 시점에 HA 장기 토큰으로 Supervisor 프록시(`/api/hassio/*`)가 401을 반환(Core `/api/`는 200).
+  부분 백업은 SSH 앱의 `ha backups new --app local_kodi`로 만들었다.
+- 테스트 후 백업·통합 항목 삭제, 옵션 기본값 복원, 앱 정지.

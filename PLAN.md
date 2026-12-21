@@ -66,8 +66,7 @@ CEC/V4L2/ALSA를 실제로 쓸 수 있는지, 그리고 런타임이 HW 디코�
 - [x] 옵션 소유 키를 매 시작 시 `guisettings.xml`에 적용(SPEC §6.3): `ALSA:` 오디오 장치,
   웹서버 활성/포트/사용자명 `kodi`/비밀번호, `services.esenabled`/`esallinterfaces=false` 강제.
   `kodi-apply-settings`(python3, Kodi 의존성으로 이미 설치됨). 2026-12-21 HA에서 ES/9090 미기동 확인.
-  웹서버 on 상태의 인증 동작은 미확인.
-- [ ] 웹서버 보안 계약 검증(기본 off, 빈 비밀번호 시 시작 실패 — `run`에 구현됨).
+- [x] 웹서버 보안 계약 검증(기본 off, 빈 비밀번호 시 시작 실패, 인증 401/200). 2026-12-21
 - [ ] HDMI 영상/오디오, CEC, 인증된 JSON-RPC, 9090/9777 닫힘, HA Kodi 통합 수동 등록.
 - [ ] `/data/.kodi` 영속화, `timeout: 30` 내 정지(S6 gracetime 20초), 종료 코드 정책(SPEC §4.2).
 - [ ] `backup_exclude` 패턴 검증(백업 tar 목록), 복원 테스트, `backup: cold`/hot/`backup_pre` 결정.

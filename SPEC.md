@@ -325,7 +325,9 @@ Supervisor 내부 경로를 쓰지 않는다.
 - LAN: Kodi HTTP/JSON-RPC(`8080/tcp`, 옵션으로 켬, 비밀번호 필수, 평문 HTTP).
   EventServer(`9777/udp`)와 TCP JSON-RPC(`9090/tcp`)는 항상 off(§8.1).
 - zeroconf 광고는 Kodi가 D-Bus로 `avahi-daemon`과 통신해야 하므로 현재 이미지에서는
-  동작하지 않는 것으로 본다. HA Kodi 통합은 호스트/포트 **수동 등록**을 기준으로 하고,
+  동작하지 않는 것으로 본다(실측: Avahi 클라이언트 생성 실패). HA Kodi 통합은 호스트/포트
+  **수동 등록**을 기준으로 하고, 통합의 `ws_port`(9090 WebSocket) 단계는 비워 HTTP 폴링으로
+  쓴다(9090은 무인증이라 열지 않음, 실측 동작 확인),
   `host_dbus` + 호스트 Avahi 경유 자동 발견은 Phase 3에서 검토한다.
 - UPnP 서버/렌더러, AirPlay는 Kodi 기본값(off)을 유지하고 Phase 1에서 실제 상태를 확인한다.
 - CEC 리모컨이 기본 사용자 인터페이스이며, Kodi 공식 리모컨 앱과 HA Kodi 통합을 보조로 지원한다.

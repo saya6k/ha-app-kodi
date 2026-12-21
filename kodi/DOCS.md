@@ -48,7 +48,8 @@ TV는 Kodi가 처음 찾은 연결된 HDMI 포트에 출력됩니다. HDMI 포�
 
 웹 서버를 켠 뒤 Home Assistant에서 Kodi 통합을 **직접 추가**하세요(자동 발견은 아직
 지원하지 않습니다). 호스트는 Home Assistant 주소, 포트는 `webserver_port`, 사용자명은
-`kodi`, 비밀번호는 `webserver_password`입니다.
+`kodi`, 비밀번호는 `webserver_password`입니다. 마지막 "WebSocket 포트" 단계는 **비워 두고**
+진행하세요. 인증 없는 9090 포트를 열지 않기 때문에 통합은 HTTP 폴링으로 동작합니다.
 
 ## 데이터와 네트워크 저장소
 
