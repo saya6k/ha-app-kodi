@@ -159,3 +159,14 @@ HA SSH 애드온 컨테이너에서는 `/dev`와 호스트 프로세스가 보�
 - 같은 시점에 HA 장기 토큰으로 Supervisor 프록시(`/api/hassio/*`)가 401을 반환(Core `/api/`는 200).
   부분 백업은 SSH 앱의 `ha backups new --app local_kodi`로 만들었다.
 - 테스트 후 백업·통합 항목 삭제, 옵션 기본값 복원, 앱 정지.
+
+### 바이너리 애드온 (2026-12-21)
+
+- `kodi-inputstream-adaptive` 21.5.9, `kodi-inputstream-ffmpegdirect` 21.3.7, `kodi-pvr-iptvsimple`
+  21.10.2(Debian trixie main)가 rpt Kodi 21.3과 함께 설치되고 Kodi가 인식한다. adaptive는 기본
+  활성, 나머지 둘은 기본 비활성(의존하는 애드온 설치 시 Kodi가 활성화).
+- `.strm`의 `#KODIPROP:inputstream=...`로 HLS 테스트 스트림을 adaptive·ffmpegdirect 각각으로
+  열어 `Dll` 로드, 디먹스, H.264 DRM PRIME 디코더 생성까지 확인. HDMI·오디오 싱크가 없어 재생
+  속도·화면은 미확인(TV 연결 후).
+- 용도: kodi-extras의 `plugin.video.chzzk`(두 inputstream 필수, 실시간 TV는 iptvsimple).
+  threadbridge·atmos67은 systemd/sudo/OSMC `.deb`에 의존해 이 앱에서는 동작하지 않는다.

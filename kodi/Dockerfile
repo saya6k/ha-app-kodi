@@ -57,6 +57,9 @@ RUN \
         fonts-roboto-unhinted \
         jq \
         kodi \
+        kodi-inputstream-adaptive \
+        kodi-inputstream-ffmpegdirect \
+        kodi-pvr-iptvsimple \
         libasound2-plugins \
         libcec7 \
         libdrm-tests \
