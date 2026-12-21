@@ -1,9 +1,10 @@
 # ha-app-kodi SPEC
 
-- 버전: 0.1-draft (2026-12-19)
+- 버전: 0.3-draft (2026-12-21)
 - 상태: 설계 초안 — 구현/빌드/설치 전
-- 관련 문서: [PLAN.md](PLAN.md) (단계별 계획), [poc/RESULTS.md](poc/RESULTS.md) (HA Pi 5 실측),
-  [kodi/DOCS.md](kodi/DOCS.md) (사용자 문서 초안)
+- 문서 역할: 이 SPEC은 **무엇을 만들고 어떤 계약을 지키는지**를 정의한다. 순서·런타임 후보 비교·
+  리스크는 [PLAN.md](PLAN.md), HA Pi 5 실측값은 [poc/RESULTS.md](poc/RESULTS.md),
+  사용자 문서는 [kodi/DOCS.md](kodi/DOCS.md)에 둔다.
 
 ## 1. 목적과 범위
 
@@ -18,19 +19,21 @@ HDMI로 연결된 TV에서 미디어 센터로 사용할 수 있게 한다.
 | R2 | HDMI 오디오 출력: ALSA HDMI PCM |
 | R3 | HDMI-CEC 리모컨 입력(탐색/선택/재생/뒤로) |
 | R4 | 하드웨어 디코딩: Raspberry Pi 5 `rpi-hevc-dec`를 이용한 HEVC/H.265 4K |
-| R5 | 입력: CEC, USB 리모컨/키보드, LAN 원격 제어(HTTP/JSON-RPC, EventServer) |
-| R6 | 데이터 영속화: Kodi 프로필/DB를 `/data`에 저장, HA 백업에 포함 |
+| R5 | 입력: CEC, USB 리모컨/키보드, LAN 원격 제어(인증된 HTTP/JSON-RPC) |
+| R6 | 데이터 영속화: Kodi 프로필/DB를 `/data`에 저장, HA 백업에 포함(재생성 가능한 캐시 제외) |
 | R7 | Home Assistant Network Storage 공유: `usage: share`/`media` 마운트를 Kodi에서 경로로 접근 |
 | R8 | HA App 수명주기 준수: 설치/시작/정지/재시작/업데이트/백업, 옵션 스키마와 번역 |
 | R9 | HA OS Pi 5에서 기존 앱(특히 Assist Satellite/LVA)과 공존 |
+| R10 | LAN 노출 최소화: 인증 없는 원격 제어 표면을 기본으로 열지 않음(§8) |
 
 ### 비목표 (초기 버전)
 
 - DRM 콘텐츠, Dolby Vision, HDR10+ 등 인증/독점 포맷
 - Pi 5 이외 하드웨어 최적화(후보: generic-aarch64, amd64/VAAPI)
 - Kodi 자체에 Assist/LVA 기능을 내장하는 것
-- HA Core의 Kodi 통합을 대체하는 것 (선택적 연동은 Phase 4)
+- HA Core의 Kodi 통합을 대체하는 것 (HA 쪽 통합 구성은 Phase 1에서 검증만 함)
 - Kodi 사용자 데이터 마이그레이션 도구
+- HDMI 출력 포트 선택(두 포트 동시 연결) — §7.1
 
 ## 2. 용어
 
@@ -41,11 +44,13 @@ HDMI로 연결된 TV에서 미디어 센터로 사용할 수 있게 한다.
   Supervisor가 마운트하는 SMB/CIFS·NFS·디스크. `usage`는 `backup`, `media`, `share`.
 - **GBM**: Generic Buffer Management. KMS/DRM 기반 Kodi 렌더링 경로.
 - **V4L2 Request API**: Pi 5 HEVC 하드웨어 디코더(`rpi-hevc-dec`)를 사용하기 위한 stateless
-  미디어 API. rpi-ffmpeg 패치가 필요하다.
+  미디어 API. Pi 패치가 들어간 FFmpeg(rpi-ffmpeg)가 필요하다.
+- **rpt 패키지**: Raspberry Pi apt 저장소(`archive.raspberrypi.com/debian`)의 Pi 패치 빌드.
+  버전 접미사 `+rpt`, epoch `3:`.
 
 ## 3. 기준 환경 (실측)
 
-2026-12-19 HA Pi 5 (`homeassistant.local`, HA_IP)에서 읽기 전용으로 확인했다.
+2026-12-19 HA Pi 5 (`homeassistant.local`)에서 읽기 전용으로 확인했다.
 상세는 [poc/RESULTS.md](poc/RESULTS.md).
 
 | 항목 | 값 |
@@ -56,7 +61,7 @@ HDMI로 연결된 TV에서 미디어 센터로 사용할 수 있게 한다.
 | CEC | `/dev/cec0`, `/dev/cec1` |
 | ALSA | `card0`/`card1`, `pcmC0D0p`/`pcmC1D0p` (HDMI 출력 2개, 입력 없음) |
 | 입력 | `/dev/input/event0..4`, `/dev/input/mice` |
-| HA 오디오 | 입력 없음, 출력 `Dummy Output` (USB 마이크/스피커 연결 시 변동) |
+| HA 오디오 | 입력 없음, 출력 `Dummy Output` (측정 시 TV 미연결 여부 미확인 — §7.3) |
 | Supervisor 마운트 | `NAS_Backup` (cifs, `usage: backup`, `user_path: null`), `Temp` (cifs, `usage: share`, `user_path: /share/Temp`, active) |
 
 HA OS 제약:
@@ -66,6 +71,7 @@ HA OS 제약:
   `uart`, `usb`, `gpio`, `kernel_modules`, `full_access`(Protection mode off, `devices`/
   `uart`/`usb`/`gpio`와 동시 사용 시 무시), `host_network`, `privileged`, `host_dbus`.
 - `host_pid`는 S6 overlay 이미지에서 사용 불가.
+- HAOS는 HDMI 콘솔(tty1)에 **로그인 없이** `ha` CLI를 띄운다(§7.5, §8).
 
 ## 4. 시스템 아키텍처
 
@@ -73,21 +79,22 @@ HA OS 제약:
 
 ```text
 HAOS Supervisor
-└─ App: kodi  (base-debian:trixie, S6, init:false)
+└─ App: kodi  (base-debian:trixie + Raspberry Pi apt 저장소, S6, init:false)
    ├─ /dev/dri/card1 (vc4-drm) + card0/renderD128 (v3d) → Kodi GBM/EGL/GLES
-   ├─ /dev/video19 (rpi-hevc-dec) → FFmpeg V4L2 Request / Kodi DRM PRIME
-   ├─ /dev/cec0 | /dev/cec1 → libcec
-   ├─ /dev/snd/pcmC?D0p → ALSA HDMI
+   ├─ /dev/video19 (rpi-hevc-dec) + /dev/media* → rpt FFmpeg V4L2 Request / Kodi DRM PRIME
+   ├─ /dev/cec0 | /dev/cec1 → libcec (Linux CEC API)
+   ├─ ALSA hdmi:CARD=vc4hdmi0|vc4hdmi1 → HDMI 오디오
    ├─ /dev/input/* + /run/udev → libinput
-   ├─ /data/.kodi → 프로필·DB·로그 (앱 백업 포함)
+   ├─ /data/.kodi → 프로필·DB·로그 (앱 백업 포함, 캐시 제외)
    ├─ /media/<name> → HA Network Storage (usage: media)
    ├─ /share/<name> → HA Network Storage (usage: share)
-   └─ host_network: Kodi HTTP/JSON-RPC 8080, EventServer 9777/udp, UPnP/zeroconf
+   └─ host_network: HTTP/JSON-RPC 8080 (기본 off, 비밀번호 필수). EventServer 9777/udp와
+      무인증 JSON-RPC 9090/tcp는 항상 off(§8.1)
 ```
 
 - Kodi는 HA PulseAudio(`audio: true`)를 쓰지 않고 ALSA HDMI를 직접 사용한다.
-  Assist Satellite 앱은 HA PulseAudio + USB 마이크/스피커를 사용하므로 출력 장치를
-  분리하면 충돌이 없다. 같은 HDMI 장치를 공유해야 하는 경우는 Phase 3 이후 과제다.
+  Assist Satellite 앱은 HA PulseAudio + USB 마이크/스피커를 사용한다. 단, HA audio
+  플러그인이 vc4 HDMI 카드를 직접 열 수 있으므로 "충돌 없음"은 Phase 0 검증 대상이다(§7.3).
 - 컨테이너는 HAOS 커널 드라이버를 그대로 사용한다(커널/펌웨어 자체를 넣지 않음).
 
 ### 4.2 프로세스/서비스 수명주기
@@ -95,15 +102,29 @@ HAOS Supervisor
 ```text
 Supervisor 컨테이너 시작 (init:false → /init S6)
 └─ s6-rc service `kodi` (longrun, dependencies.d/base)
-   1. 옵션 로드: /data/options.json (bashio::config)
-   2. /data/.kodi 디렉터리 준비, 첫 실행 시 설정 시드(§6.3)
-   3. 런타임 환경(장치 선택, CEC, HDMI/ALSA 옵션) 구성
-   4. exec /usr/lib/kodi/kodi.bin --standalone --windowing=gbm [인자]
-   5. 종료 시그널: Kodi 정상 종료 대기, 필요 시 CEC/TV 상태 정리(§6.4)
+   run:
+   1. 옵션 로드: /data/options.json (bashio::config), 보안 검증(§8)
+   2. /data/.kodi 디렉터리 준비, 옵션 소유 키 적용(§6.3)
+   3. kodi.bin 위치 탐색(/usr/lib/<multiarch>/kodi/kodi.bin)
+   4. exec kodi.bin --standalone --windowing=gbm [인자]
+   finish:
+   5. Kodi 종료 코드에 따라 처리(아래 표). 65 외에는 S6 트리를 내려 앱을 정지
 ```
 
-- 앱 정지는 Supervisor가 SIGTERM 후 `timeout`(기본 10초, 필요 시 상향) 내 종료를 요구한다.
-- Kodi가 비정상 종료하면 S6 서비스 정책에 따라 재시작한다. 크래시 루프 시 로그를 남긴다.
+| Kodi 종료 코드 | 의미 | 앱 동작 |
+| --- | --- | --- |
+| `0` | 종료(Exit) | 앱 정지, 컨테이너 종료 코드 0 |
+| `64` / `66` | 전원 끄기 / 재부팅 | Kodi가 HAOS 호스트를 끄거나 재부팅할 수 없으므로 `0`과 같이 정지 |
+| `65` | 앱 재시작 | S6가 Kodi를 다시 실행(컨테이너 유지) |
+| 그 밖 / 시그널 | 크래시 | 앱 정지, 컨테이너 종료 코드 = 서비스 코드 또는 128+시그널 |
+
+- 앱 정지는 Supervisor가 SIGTERM 후 `timeout: 30` 내 종료를 요구한다(Kodi DB flush 여유).
+  s6-overlay 기본 `S6_SERVICES_GRACETIME`은 3초이므로 이미지에서 `20000`으로 올린다
+  (+ `S6_KILL_GRACETIME` 기본 3초 = 23초 < 30초).
+- Kodi 크래시 시 컨테이너가 오류 코드로 종료되고, 재시작은 Supervisor watchdog/사용자가 결정한다.
+  정상 종료(코드 0) 후 watchdog이 재시작하는지는 Phase 1에서 확인한다.
+- Phase 0 진단 모드: `/share/kodi-hold` 파일이 있으면 Kodi를 실행하지 않고 컨테이너만 유지한다
+  (SSH 앱에서 만들고 지울 수 있음).
 
 ## 5. Home Assistant Network Storage 공유 (조사 결과)
 
@@ -125,7 +146,9 @@ HA의 네트워크 저장소는 HA Core가 아니라 **Supervisor `/mounts`** �
 
 ### 5.2 Kodi 앱 요구사항
 
-- `config.yaml`에 `map: - media: rw` 와 `- share: rw`를 유지한다.
+- `config.yaml`에 `map: - media:rw` 와 `- share:rw`(콜론 뒤 공백 없는 문자열)를 유지한다.
+  `- media: rw`는 YAML 딕셔너리가 되고 `type` 키가 없어 Supervisor가 경고만 남기고
+  **건너뛴다**(`supervisor/apps/validate.py`).
   → 별도 인증/마운트 구현 없이 HA UI에서 추가한 네트워크 저장소(`media`/`share`)가
   Kodi 컨테이너의 `/media/<name>`, `/share/<name>`로 자동으로 보인다.
 - 자격 증명은 HA Supervisor가 보관한다. Kodi 앱은 SMB/NFS 비밀번호를 저장하지 않는다.
@@ -159,7 +182,7 @@ Supervisor 내부 경로를 쓰지 않는다.
 | `/media/<name>` | HA Network Storage `usage: media` | **미디어 라이브러리 기본 루트**(영화/드라마/음악) |
 | `/share/<name>` | HA Network Storage `usage: share` | 공유 파일/녹화/다운로드 등 미디어 보조 경로 |
 | `/data/.kodi` | 앱 전용 데이터 | Kodi 프로필·DB·썸네일·로그 전용. 미디어 저장 경로로 쓰지 않음 |
-| `/data` | 앱 전용 데이터 | 영속 데이터. HA 백업에 포함(캐시 제외 검토) |
+| `/data` | 앱 전용 데이터 | 영속 데이터. HA 백업에 포함(캐시는 `backup_exclude`) |
 | `smb://`, `nfs://`, `upnp://` 등 | Kodi VFS 원격 소스 | Kodi가 직접 접속(OS 마운트 아님). 자격 증명은 Kodi 프로필에 저장됨 |
 
 - Kodi `sources.xml`에는 `/media/...`, `/share/...` 컨테이너 경로를 기록한다.
@@ -169,7 +192,7 @@ Supervisor 내부 경로를 쓰지 않는다.
 
 ## 6. HA App 계약
 
-### 6.1 `config.yaml` (초안 확정안)
+### 6.1 `config.yaml`
 
 | 키 | 값 | 근거 |
 | --- | --- | --- |
@@ -179,44 +202,63 @@ Supervisor 내부 경로를 쓰지 않는다.
 | `machine` | `[raspberrypi5-64]` | 검증 대상 한정 |
 | `init` | `false` | HA S6 이미지 사용 |
 | `startup` / `boot` | `application` / `auto` | HA Core/서비스 뒤 시작, OS 부팅 시 자동 |
-| `host_network` | `true` | Kodi 8080/9777, UPnP/zeroconf, LAN 원격 |
+| `timeout` | `30` | Kodi 정상 종료/DB flush. 이미지 `S6_SERVICES_GRACETIME=20000`과 짝(§4.2) |
+| `host_network` | `true` | Kodi HTTP/JSON-RPC 8080, LAN 원격(HA Kodi 통합) |
 | `udev` | `true` | 호스트 udev DB (`/run/udev`) 읽기 전용 |
 | `full_access` | `true` (프로토타입) | DRM master, CEC, ALSA, V4L2, input. Protection mode off 필요. Phase 3 최소 권한 검토 |
-| `map` | `media: rw`, `share: rw` | Network Storage 공유, 미디어 접근 |
+| `map` | `media:rw`, `share:rw` (문자열) | Network Storage 공유, 미디어 접근(§5.2) |
+| `backup_exclude` | `*/userdata/Thumbnails`, `*/.kodi/temp`, `*/addons/packages` | 재생성 가능한 캐시(썸네일은 GB 단위). 패턴 매칭은 Phase 1에서 검증 |
+| `backup` | 기본(hot) — 미정 | SQLite 핫 백업 정합성 vs cold 백업 시 재생 중단 vs `backup_pre`/`backup_post` 훅. §10 |
 | `audio` | 미사용(false) | Kodi는 ALSA 직접, HA PulseAudio는 LVA 앱용 |
 
 ### 6.2 옵션/스키마
 
 | 옵션 | 타입/기본값 | 의미 |
 | --- | --- | --- |
-| `hdmi_port` | `auto\|hdmi0\|hdmi1` = `auto` | 사용할 DRM 커넥터/HDMI 포트(`HDMI-A-1`/`HDMI-A-2` 매핑은 Phase 0에서 확정) |
-| `audio_device` | `str?` = `""` | ALSA 출력 장치. 비우면 HDMI PCM 자동 감지 |
-| `cec_enabled` | `bool` = `true` | libcec 사용 |
-| `cec_port` | `auto\|cec0\|cec1` = `auto` | CEC 어댑터 선택 |
-| `hardware_decode` | `auto\|hevc\|off` = `auto` | HEVC HW 디코드 사용/비활성 |
-| `webserver` | `bool` = `true` | Kodi HTTP/JSON-RPC |
-| `webserver_port` | `int(1,65535)` = `8080` | Kodi HTTP/JSON-RPC 포트 |
+| `audio_device` | `str?` = `""` | ALSA 출력 장치(예: `hdmi:CARD=vc4hdmi0,DEV=0`). 비우면 연결된 HDMI 자동 감지(§7.3). Kodi에는 `ALSA:` 접두사를 붙여 기록 |
+| `webserver` | `bool` = `false` | Kodi HTTP/JSON-RPC |
+| `webserver_port` | `int(1,65535)` = `8080` | Kodi HTTP/JSON-RPC 포트(`host_network`라 다른 앱과 충돌 시 변경) |
+| `webserver_password` | `password?` = `""` | `webserver: true`일 때 필수. 비어 있으면 앱 시작 실패. 사용자명은 `kodi` 고정 |
 | `log_level` | `debug\|info` = `info` | 앱 로그 수준 |
-| `extra_args` | `str?` = `""` | 추가 Kodi 인자(공백 분리) |
 
 - 옵션 변경 시 앱 재시작 후 반영. translations(`en`, `ko`)의 이름/설명 키는 옵션과 1:1.
-- `hdmi_port`/`cec_port`/`audio_device`의 실제 장치 매핑은 Phase 0 실측으로 확정한다.
+- 의도적으로 두지 않는 옵션:
+  - `hdmi_port`: Kodi GBM은 첫 번째로 연결된 커넥터를 쓰며 컨테이너에서 커넥터를 강제할
+    방법이 확인되지 않았다(§7.1).
+  - `hardware_decode`: Kodi GUI 설정(재생 → 하드웨어 가속)과 중복. 런타임 확정 전에는 의미 없음.
+  - `cec_port`: libcec가 Linux CEC 어댑터를 자동 감지한다. 두 포트 모두 연결하는 경우가
+    확인되면 Phase 3에서 재검토.
+  - `cec_enabled`: Kodi는 CEC 설정을 `guisettings.xml`이 아니라 어댑터별로 생성되는
+    `userdata/peripheral_data/*CEC*.xml`에 저장한다. 첫 실행 전에는 파일명도 정해지지
+    않으므로 GUI 소유로 둔다(§7.4).
+  - `eventserver`: Kodi의 `services.esenabled`는 EventServer(9777/udp)와 함께 **인증 없는
+    JSON-RPC(9090/tcp)**도 연다. `full_access` 앱에서는 호스트 장악 경로이므로 옵션을 두지
+    않고 항상 끈다(§8.1). 원격 앱과 HA 통합은 인증된 HTTP JSON-RPC를 쓴다.
+  - `extra_args`: 디버깅은 `log_level: debug`로 충분하고, 자유 인자는 `--windowing=gbm`
+    충돌·셸 분리 문제만 만든다.
 
-### 6.3 Kodi 프로필/설정 시드
+### 6.3 Kodi 프로필/설정 소유권
 
 - `HOME=/data`, 프로필은 `/data/.kodi`.
-- 첫 실행 시(또는 관리 대상 키가 없을 때) 다음을 옵션에 맞게 시드한다. 기존 사용자
-  설정은 덮어쓰지 않는다.
-  - `userdata/guisettings.xml`: 오디오 출력 장치(ALSA HDMI), CEC 활성/어댑터,
-    하드웨어 디코딩, 웹서버 활성/포트/바인딩(`0.0.0.0`), 화면 출력 관련 설정.
-  - `userdata/advancedsettings.xml`: 필요한 경우 비디오/오디오/네트워크 튜닝.
-- 옵션 변경 시 시드된 키만 갱신하는 방식을 우선 검토하고, Kodi가 실행 중일 때는
-  JSON-RPC/재시작 정책을 명시한다.
+- **기준(source of truth) 규칙**: 설정 키를 두 그룹으로 나눈다.
+  - **옵션 소유 키**: 앱이 **매 시작 시 Kodi 실행 전에** `userdata/guisettings.xml`에
+    적용한다.
+    - `audiooutput.audiodevice` = `ALSA:` + `audio_device`(또는 자동 감지 값).
+      앱은 `KODI_AE_SINK=ALSA`도 설정한다.
+    - `services.webserver`, `services.webserverport`, `services.webserverauthentication=true`,
+      `services.webserverusername=kodi`, `services.webserverpassword`.
+    - `services.esenabled=false`, `services.esallinterfaces=false` (옵션 없이 항상 강제).
+    - 앱은 이 값들을 로그에 출력하지 않는다(비밀번호 보호, `log_level: debug` 포함). Kodi가 실행 중이 아니므로 Kodi의 종료 시 덮어쓰기와 경쟁하지 않는다.
+    Kodi GUI에서 바꾼 값은 다음 시작 때 옵션 값으로 되돌아간다(DOCS에 명시).
+  - **GUI 소유 키**: 그 밖의 모든 설정(하드웨어 가속, 해상도/주사율, 자막, 스킨, CEC,
+    패스스루 장치 `audiooutput.passthroughdevice` 등).
+    앱은 첫 실행 시에도 쓰지 않는다. 필요한 튜닝은 `advancedsettings.xml`로만 한다.
+- 웹서버 관련 키는 보안 계약(§8)이므로 반드시 옵션 소유로 둔다.
 - 로그: `/data/.kodi/temp/kodi.log`, 앱 stdout/stderr는 HA 앱 로그로 전달.
 
 ### 6.4 종료/대기 동작
 
-- SIGTERM 시 Kodi 정상 종료를 기다린다(Supervisor `timeout` 범위 내).
+- SIGTERM 시 Kodi 정상 종료를 기다린다(`timeout: 30`).
 - CEC TV 전원 정책(선택): TV가 꺼지면 앱 정지/대기할지, HA 앱은 유지할지 Phase 3에서 결정.
 - 컨테이너 종료 후 재시작 시 DRM/CEC 장치 재획득과 프로필 무결성 보장.
 
@@ -224,65 +266,96 @@ Supervisor 내부 경로를 쓰지 않는다.
 
 ### 7.1 디스플레이 (HDMI/GBM)
 
-- `vc4-drm` KMS + `v3d` EGL/GLES. Kodi `--windowing=gbm`.
-- `hdmi_port`로 커넥터 선택. `auto`는 연결된(connected) HDMI 커넥터 우선.
-- HAOS 호스트 콘솔/fbcon의 DRM master 점유 여부를 Phase 0에서 확인하고, 필요 시
-  Kodi 시작 전 master 획득/콘솔 정리 절차를 둔다.
+- `vc4-drm` KMS + `v3d` EGL/GLES(Mesa kmsro). Kodi `--windowing=gbm`.
+- Kodi GBM은 첫 번째로 연결된 HDMI 커넥터를 사용한다. 지원 구성은 **HDMI 한 포트만 연결**이다.
+  커넥터를 비활성화하려면 HAOS 커널 cmdline(`video=HDMI-A-n:d`)이 필요하므로 앱 범위 밖이다.
+- HAOS 콘솔(fbcon)은 커널 내부 DRM 클라이언트라 DRM master를 잡지 않는 것으로 예상되지만,
+  Phase 0에서 실측한다. Kodi 종료 시 콘솔 화면이 복구되는지도 확인한다.
 - 해상도/주사율/EDID는 Kodi와 커널 KMS에 맡기고, HDR 출력은 Phase 2에서 검증한다.
 
 ### 7.2 하드웨어 디코딩
 
 - Pi 5: HEVC/H.265 하드웨어 디코드(`/dev/video19`, `rpi-hevc-dec`, V4L2 Request API).
 - H.264: 하드웨어 디코더 없음 → 소프트웨어 디코딩(1080p 목표, 4K는 비권장).
-- Kodi/FFmpeg는 rpi-ffmpeg의 V4L2 Request 패치와 DRM PRIME 출력을 사용하는 빌드가
-  필요하다. 런타임 후보:
-  - A: LibreELEC Pi 5 사용자 공간(Kodi + rpi-ffmpeg + Mesa + libcec)을 컨테이너화
-  - B: Debian trixie + 직접 빌드한 rpi-ffmpeg/Kodi
-- `hardware_decode=off`는 소프트웨어 디코딩 폴백. `auto`는 디바이스/빌드 지원 시 활성.
+- Kodi/FFmpeg는 V4L2 Request 패치와 DRM PRIME 출력을 쓰는 빌드여야 한다.
+  stock Debian `kodi`(2:21.2)/`ffmpeg`는 이 조건을 충족하지 않는 것으로 본다.
+- **현재 유력 런타임(후보 0)**: `base-debian:trixie` + Raspberry Pi apt 저장소의 rpt 빌드.
+  2026-12-20 기준 trixie에 `kodi 3:21.3+dfsg-1+rpt3`, `ffmpeg 8:7.1.6-0+deb13u1+rpt1`,
+  `libcec7 7.0.0-1+rpt1`이 있고, `kodi-bin`은 rpt `libavfilter10`에 의존한다.
+  V4L2 Request HEVC 실제 동작은 Phase 0에서 확인한다. 후보 비교와 폴백은 PLAN.md §3.
+- HW 디코딩 on/off는 Kodi GUI 설정으로 한다(앱 옵션 없음, §6.2).
 - 검증: 4K HEVC 8/10-bit 샘플, Kodi 디버그 OSD의 하드웨어 디코드 표시,
   `/dev/video19` 사용, CPU 사용률/드롭프레임 측정.
 
 ### 7.3 오디오
 
-- Kodi 출력: ALSA HDMI(`pcmC0D0p`/`pcmC1D0p`). `hdmi_port`와 같은 물리 HDMI 포트의
-  PCM을 우선 선택하고, `audio_device`로 수동 지정 가능.
-- card index는 부팅 순서에 따라 변할 수 있으므로 card 이름/경로 기반 감지 + 수동
-  override를 둔다. Phase 0에서 `/proc/asound/cards`와 HDMI 포트 매핑을 확정한다.
+- Kodi 출력: ALSA **카드 이름 기반** 장치 `hdmi:CARD=vc4hdmi0,DEV=0` / `vc4hdmi1`.
+  vc4 HDMI는 IEC958 서브프레임 포맷만 받으므로 `hw:N,0` 직접 지정은 실패하기 쉽고,
+  alsa-lib의 `hdmi:` 정의가 변환을 맡는다. 카드 이름을 쓰면 card index 변동 문제도 없다.
+- `audio_device`가 비어 있으면 `/sys/class/drm/card1-HDMI-A-N/status`가 `connected`인
+  포트의 `vc4hdmiN`을 선택한다(커넥터 ↔ 카드 매핑은 Phase 0에서 확정). 연결된 포트가
+  없으면(TV 꺼짐 상태로 부팅) `vc4hdmi0`으로 둔다.
+- **HA audio 플러그인 점유 리스크**: 실측 시 HA 오디오에 `Dummy Output`만 있었지만,
+  TV 연결 시 HA PulseAudio가 vc4 HDMI sink를 열어 Kodi가 "device busy"로 실패할 수 있다.
+  Phase 0에서 TV를 연결한 상태로 확인하고, 점유되면 완화책(HA 오디오 프로필 off,
+  `audio: true`로 PulseAudio 경유 등)을 결정한다.
 - LVA Assist Satellite 앱은 HA PulseAudio(`audio: true`)로 USB 마이크/스피커 사용.
-  Kodi는 `audio: true`를 쓰지 않아 PulseAudio 점유를 피한다.
 
 ### 7.4 HDMI-CEC
 
-- libcec + Linux CEC(`/dev/cec0`, `/dev/cec1`).
-- `cec_port`로 어댑터 선택(`auto`: `hdmi_port`와 같은 물리 포트 우선).
+- libcec(rpt `libcec7`) + Linux CEC API(`/dev/cec0`, `/dev/cec1`). Pi 5에는 펌웨어
+  (`bcm_host`) CEC 경로가 없으므로 libcec는 Linux CEC API로 빌드되어 있어야 한다(Phase 0 확인).
 - TV 리모컨 입력(방향/확인/뒤로/재생 등)을 Kodi가 수신.
-- CEC 어댑터는 독점 사용이므로 다른 프로세스(`cec-follower` 등)와 충돌하지 않아야 한다.
+- CEC 설정(활성 여부, TV 전원 연동 등)은 Kodi가 `userdata/peripheral_data/`에 저장하는
+  GUI 소유 설정이다(§6.2).
+- CEC 어댑터는 독점 사용이다. HA Core의 **`hdmi_cec` 통합**이나 `cec-follower` 등 다른
+  사용자와 동시에 쓸 수 없으며, DOCS에 명시한다.
 - Phase 0에서 `cec-ctl`로 물리 포트 매핑과 리모컨 수신을 확인한다.
 
 ### 7.5 입력/원격 제어
 
 - 로컬: `/dev/input/*` + `udev`, libinput (USB 리모컨/키보드/마우스).
-- LAN: `host_network: true`로 Kodi HTTP/JSON-RPC(`8080/tcp`), EventServer(`9777/udp`),
-  UPnP/zeroconf. HAOS의 다른 서비스와 포트 충돌 시 옵션으로 변경.
-- CEC 리모컨이 기본 사용자 인터페이스이며, Kodi 공식 리모컨 앱을 보조로 지원한다.
+- **tty1 입력 누출 리스크**: libinput은 장치를 독점(EVIOCGRAB)하지 않으므로, Kodi에서 친
+  USB 키보드 입력이 HAOS tty1의 로그인 없는 `ha` CLI에도 전달될 수 있다. Phase 0에서
+  확인하고, 누출되면 USB 키보드를 미지원으로 두거나 grab/VT 전환 방안을 찾는다.
+  확인 전까지 DOCS는 CEC/원격 앱 사용을 권장한다.
+- LAN: Kodi HTTP/JSON-RPC(`8080/tcp`, 옵션으로 켬, 비밀번호 필수, 평문 HTTP).
+  EventServer(`9777/udp`)와 TCP JSON-RPC(`9090/tcp`)는 항상 off(§8.1).
+- zeroconf 광고는 Kodi가 D-Bus로 `avahi-daemon`과 통신해야 하므로 현재 이미지에서는
+  동작하지 않는 것으로 본다. HA Kodi 통합은 호스트/포트 **수동 등록**을 기준으로 하고,
+  `host_dbus` + 호스트 Avahi 경유 자동 발견은 Phase 3에서 검토한다.
+- UPnP 서버/렌더러, AirPlay는 Kodi 기본값(off)을 유지하고 Phase 1에서 실제 상태를 확인한다.
+- CEC 리모컨이 기본 사용자 인터페이스이며, Kodi 공식 리모컨 앱과 HA Kodi 통합을 보조로 지원한다.
 
 ### 7.6 Network Storage 공유
 
 - §5 참조. `map: media:rw, share:rw`로 `/media/<name>`, `/share/<name>` 접근.
 - 앱은 자체 SMB/NFS 마운트를 수행하지 않는다(자격 증명/마운트 수명주기는 Supervisor 책임).
-- Kodi 소스 경로는 `/media/...`와 `/share/...`를 사용한다. 선택적으로 Phase 3에서
-  활성 마운트를 감지해 Kodi 소스를 자동 제안/시드한다.
 
 ## 8. 보안/권한
 
-- 초안은 `full_access: true`(Protection mode off 필요)로 하드웨어 전체 접근.
-- Phase 3에서 `devices`(`/dev/dri/*`, `/dev/cec*`, `/dev/snd/*`, `/dev/video19`,
-  `/dev/input/*`), `udev`, `video`, `privileged` 최소 조합으로 축소 가능한지 검증하고,
-  불가한 항목과 사유를 문서화한다. AppArmor 프로파일 적용도 검토한다.
+### 8.1 위협 모델
+
+- 이 앱은 `full_access` + `host_network` + root로 실행된다. **Kodi에서 임의 코드가 실행되면
+  곧 Pi 호스트 장악**이다(장치 전체, 호스트 네트워크).
+- Kodi에서 코드를 실행하는 경로: JSON-RPC로 애드온 설치/스크립트 실행(HTTP 8080과
+  **무인증 TCP 9090** — Kodi 기본값 `services.esenabled=true`라 `host_network`의 다른 앱이
+  `127.0.0.1:9090`으로 접근 가능), EventServer 입력으로 UI 조작, 신뢰할 수 없는 애드온 저장소,
+  Kodi/FFmpeg 미디어 파서 취약점, tty1 입력 누출(§7.5 — 방향은 반대지만 같은 경계 문제).
+- 따라서 다음을 **Phase 1부터** 계약으로 둔다.
+  - 웹서버 기본 off. 켜면 비밀번호 필수(비어 있으면 앱 시작 실패), 인증 키는 옵션 소유(§6.3).
+  - `services.esenabled`/`services.esallinterfaces`는 매 시작 시 `false`로 강제(옵션 없음).
+  - DOCS에 full_access의 의미(Supervisor 보안 등급 최저), 웹서버 비밀번호의 평문 HTTP 전송과
+    백업 내 평문 저장, 신뢰할 수 없는 애드온 저장소 금지를 명시.
+- Phase 3에서 `full_access`를 `video: true` + 개별 경로 `devices` + `udev` + 필요한
+  capability 목록(`privileged: [...]`)으로 축소 가능한지 검증하고, 불가한 항목과 사유를
+  문서화한다. `devices`는 glob을 지원하지 않으므로 Phase 0에서 확인한 실제 경로
+  (`/dev/dri/card*`, `renderD128`, `/dev/video19`, `/dev/media*`, `/dev/cec*`, `/dev/snd/*`)를
+  나열한다. AppArmor 프로파일과 컨테이너 내 비루트 사용자로 `kodi.bin` 실행도 검토한다.
 - 앱은 HA 토큰/네트워크 저장소 자격 증명을 저장하지 않는다. `hassio_api`는 기본 불필요.
 - 보안 등급 영향(Supervisor security rating)을 DOCS에 명시한다.
 
-### 8.1 HA 사용자/인증/권한과의 공유 범위
+### 8.2 HA 사용자/인증/권한과의 공유 범위
 
 Kodi 앱은 HA의 사용자 풀이나 다른 앱의 권한을 자동으로 상속하지 않는다. Supervisor는
 앱마다 별도 컨테이너·계정·권한 집합을 부여한다.
@@ -294,47 +367,77 @@ Kodi 앱은 HA의 사용자 풀이나 다른 앱의 권한을 자동으로 상�
 | `homeassistant_api` (Core API 프록시) | 미사용(false) | 켜면 앱이 HA 관리자로 동작하므로 보안상 기본 비활성. 필요 시 HA가 Kodi를 제어하는 공식 Kodi 연동(JSON-RPC)을 HA 쪽에서 구성 |
 | `hassio_api` / `hassio_role` | 미사용(false) | `/mounts` API 조회는 `manager` 역할이 필요해 보안 등급이 낮아짐. `/media`·`/share` 파일시스템 경로와 `/proc/self/mountinfo`로 충분하므로 API 권한 불필요 |
 | Linux capabilities / `privileged` | 앱별 독립 | 다른 앱(Assist Satellite 등)의 권한을 물려받지 않음. Kodi 앱 자체의 `full_access`(초안) 또는 Phase 3의 `devices`/`udev`/`privileged` 조합으로만 부여 |
-| HA 오디오(PulseAudio, `audio: true`) | 선택(미사용) | 기본은 ALSA HDMI 직접 사용. 필요 시 `audio: true`로 HA 오디오 장치를 공유할 수 있으나 LVA Assist Satellite 앱과 출력 장치 공유 정책을 별도 설계해야 함 |
+| HA 오디오(PulseAudio, `audio: true`) | 선택(미사용) | 기본은 ALSA HDMI 직접 사용. HA audio 플러그인이 HDMI를 점유하면 PulseAudio 경유를 재검토(§7.3) |
 | Network Storage 자격 증명/uid·gid | Supervisor가 관리 | Kodi 앱은 마운트된 경로만 사용. 마운트 소유권/읽기 전용은 Supervisor 마운트 옵션을 따르고, 앱 컨테이너는 root로 실행되어 접근 |
 | HA 장기 액세스 토큰 | 기본 저장 안 함 | Kodi 내부 HA 연동 애드온이 필요하면 해당 애드온 설정(=`/data/.kodi`)에 최소 권한 토큰을 두는 방안을 별도 검토. 앱 `config.yaml`/옵션에는 두지 않음 |
 
 ## 9. 검증 및 인수 기준
 
-### Phase 0 (프로브)
+### Phase 0 (프로브, 후보 0 런타임 테스트 컨테이너)
 
-- [ ] 컨테이너에서 `/dev/dri/card1` DRM master 획득/GBM 출력 성공
-- [ ] `HDMI-A-1/2` ↔ `/dev/cec0/1` ↔ ALSA `card0/1` 물리 포트 매핑 확정
-- [ ] `/dev/video19`로 HEVC 디코드 성공 및 CPU 사용률 측정
-- [ ] `/dev/cec*`로 TV 리모컨 수신, `/dev/snd`로 HDMI 재생
+- [ ] 이미지의 `kodi-bin`·`libavcodec*`·`libcec7`이 `+rpt` 빌드(빌드 가드 + `apt-cache policy`)
+- [ ] 컨테이너에서 `/dev/dri/card1` DRM master 획득/GBM 출력 성공, Kodi 종료 후 콘솔 복구
+- [ ] `/dev/media*` 존재와 `rpi-hevc-dec`와의 연결(`media-ctl -p`), `/dev/dma_heap/*` 필요 여부
+- [ ] `HDMI-A-1/2` ↔ `/dev/cec0/1` ↔ ALSA `vc4hdmi0/1` 물리 포트 매핑 확정
+- [ ] rpt Kodi로 4K HEVC 재생 시 `/dev/video19` 사용 확인 및 CPU 사용률 측정
+- [ ] libcec가 `/dev/cec*`로 TV 리모컨 수신
+- [ ] TV 연결 상태에서 HA audio 플러그인의 HDMI 점유 여부, `hdmi:CARD=vc4hdmiN` 재생
+- [ ] USB 키보드 입력이 HAOS tty1 `ha` CLI로 누출되는지 여부
+- [ ] TV 전원 OFF 상태로 앱 시작 → Kodi GBM 동작(크래시/정지 여부), 이후 TV ON 시 출력
 
 ### Phase 1 (최소 동작)
 
 - [ ] HA 앱 설치/시작 후 TV에 Kodi GBM 화면 표시
 - [ ] CEC 리모컨 탐색/선택/뒤로 동작
 - [ ] HDMI 오디오 재생
-- [ ] JSON-RPC 8080/EventServer 9777 원격 제어
-- [ ] `/data/.kodi` 재시작 후 유지, 앱 중지/재시작 정상
+- [ ] 웹서버 off 기본값, `webserver: true` + 빈 비밀번호 시 시작 실패, 비밀번호 설정 시 JSON-RPC 인증 동작
+- [ ] 9090/tcp(JSON-RPC)와 9777/udp(EventServer)가 열려 있지 않음(`ss -lntup`)
+- [ ] HA Kodi 통합을 호스트/포트 수동 등록 후 인증해 제어
+- [ ] `/data/.kodi` 재시작 후 유지, 앱 중지(30초 내, DB 손상 없음)/재시작 정상
+- [ ] 종료 코드 정책(§4.2): Exit → 앱 정지, 크래시 → 오류 코드로 앱 정지
+- [ ] `backup_exclude` 패턴이 실제로 썸네일/temp/packages를 제외(백업 tar 목록 확인)
+- [ ] 백업 **복원** 후 프로필/라이브러리 DB 정상, 썸네일 재생성(`Textures13.db` 처리 결정)
 - [ ] `/share/<name>`, `/media/<name>`의 HA Network Storage 파일 재생
+- [ ] 마운트 비활성 시 무크래시, `read_only: true` 마운트 쓰기 거부, 앱 실행 중 추가한 마운트의 반영 여부
+- [ ] TV 꺼진 상태에서 HAOS 재부팅 후 TV를 켜면 Kodi 화면 표시
+- [ ] R9: Kodi 재생 중 Assist Satellite(USB 오디오) 동시 동작, 오디오 충돌·OOM 없음
 
 ### Phase 2 (미디어 품질)
 
 - [ ] 4K HEVC 8/10-bit 하드웨어 디코딩, 드롭프레임 0, 낮은 CPU 사용률
 - [ ] H.264 1080p 소프트웨어 디코딩 정상
-- [ ] HDMI 오디오/AV sync, 주사율 전환, 한글 자막
+- [ ] HDMI 오디오/AV sync, 주사율 전환, 한글 자막(CJK 폰트)
+- [ ] 4K HEVC 장시간 재생 시 메모리/CMA 여유
+
+### Phase 3 (제품화)
+
+- [ ] `full_access` 없이(또는 불가 사유 문서화) Phase 1–2 기준 통과, Supervisor 보안 등급 기록
+- [ ] GHCR 이미지로 설치, 버전 업그레이드/롤백 후 `/data/.kodi` 유지
 
 ### 공통
 
 - [ ] `config.yaml` 옵션/스키마/번역 일치, HA 앱 로그/헬스체크 정상
-- [ ] HA 백업 포함/제외 동작 확인, HAOS 재부팅 후 자동 시작
+- [ ] HAOS 재부팅 후 자동 시작
 
 ## 10. 열린 질문과 결정 로그
 
 | 항목 | 상태 | 비고 |
 | --- | --- | --- |
-| Kodi 런타임 A(LibreELEC 파생) vs B(Debian 직접 빌드) | 미정 | Phase 1 결정 기준은 PLAN.md §4 |
-| HDMI-A-1/2와 cec0/1, ALSA card0/1 매핑 | 미확인 | Phase 0 실측 필요 |
-| DRM master/콘솔 점유 | 미확인 | Phase 0 실측 필요 |
+| Kodi 런타임 | 후보 0(RPi apt rpt) 우선, Phase 0 검증 | 실패 시 PLAN.md §3의 A/B로 폴백 |
+| `hdmi_port`/`hardware_decode`/`cec_port` 옵션 | 제거 (2026-12-20) | §6.2 |
+| `cec_enabled`/`eventserver`/`extra_args` 옵션 | 제거 (2026-12-21) | §6.2. Antigravity 리뷰 반영 |
+| `services.esenabled`/`esallinterfaces` | 항상 false 강제 (2026-12-21) | 무인증 9090/tcp 차단(§8.1) |
+| `map` 문자열 형식 | 수정 (2026-12-21) | `media:rw`/`share:rw` (§5.2) |
+| S6 종료 유예 | 결정 (2026-12-21) | `S6_SERVICES_GRACETIME=20000` (§4.2) |
+| Kodi 종료 코드 정책 | 결정 (2026-12-21) | §4.2 표 |
+| HA Kodi 통합 발견 | 수동 등록 기준 (2026-12-21) | zeroconf는 avahi/D-Bus 필요, Phase 3 검토(§7.5) |
+| 설정 소유권 | 결정 (2026-12-20) | 옵션 소유 키는 매 시작 적용, 나머지는 GUI 소유(§6.3) |
+| 웹서버 기본값/인증 | 결정 (2026-12-20) | 기본 off, 비밀번호 필수(§8.1) |
+| `backup: cold` vs hot | 미정 | cold면 백업 중 재생 중단. hot이면 SQLite 사본 정합성 리스크. `backup_pre`/`backup_post` 훅도 후보 |
+| HDMI-A-1/2와 cec0/1, vc4hdmi0/1 매핑 | 미확인 | Phase 0 |
+| DRM master/콘솔 점유 | 미확인 | Phase 0 |
+| HA audio 플러그인의 HDMI 점유 | 미확인 | Phase 0, TV 연결 상태 |
+| tty1 입력 누출 | 미확인 | Phase 0. 누출 시 USB 키보드 정책 결정 |
 | Kodi 소스 자동 시드(Network Storage) | 보류 | Phase 3 선택 기능 |
 | `full_access` 최소 권한 대체 | 보류 | Phase 3 |
-| 대상 TV HDMI 포트 | 사용자 확인 필요 | HDMI0/HDMI1 |
-| USB 마이크/스피커(LVA)와 오디오 분리 | 기본 분리 가정 | 필요 시 PulseAudio/dmix 검토 |
+| 대상 TV HDMI 포트 | 사용자 확인 필요 | HDMI0/HDMI1 (한 포트만 연결) |

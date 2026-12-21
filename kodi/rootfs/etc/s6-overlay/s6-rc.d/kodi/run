@@ -5,28 +5,48 @@
 #
 # TODO Phase 1:
 #   - verify the exact Kodi GBM entrypoint/flags for the chosen runtime
-#   - seed guisettings.xml/advancedsettings.xml from app options
-#     (ALSA HDMI device, CEC adapter, hardware decoding, webserver)
-#   - select DRM connector / CEC adapter / ALSA device for hdmi_port
+#   - apply option-owned keys to guisettings.xml before every start (SPEC §6.3):
+#     audiooutput.audiodevice (ALSA: prefix), webserver enable/port/password,
+#     webserverusername=kodi, and always services.esenabled/esallinterfaces=false
+#     (they open unauthenticated JSON-RPC on 9090/tcp, not just EventServer)
 # ==============================================================================
 set -euo pipefail
 
 export HOME=/data
+export KODI_AE_SINK=ALSA
 mkdir -p /data/.kodi
 
+# Phase 0 probe mode: keep the container up without Kodi so modetest, cec-ctl,
+# aplay and v4l2-ctl can be run inside it (PLAN.md Phase 0). /share, unlike
+# /data, can be written from the SSH app.
+if [ -f /share/kodi-hold ]; then
+    bashio::log.warning "/share/kodi-hold exists: not starting Kodi"
+    exec sleep infinity
+fi
+
+# With full_access + host_network, an unauthenticated JSON-RPC lets anyone on
+# the LAN install add-ons and run code as root on the host (SPEC §8).
+if bashio::config.true 'webserver' && bashio::config.is_empty 'webserver_password'; then
+    bashio::exit.nok "webserver is enabled but webserver_password is empty"
+fi
+
 log_level="$(bashio::config 'log_level' 'info')"
-extra_args="$(bashio::config 'extra_args' '')"
+
+# Debian/RPi packages install under the multiarch libdir
+# (/usr/lib/aarch64-linux-gnu/kodi/kodi.bin), not /usr/lib/kodi.
+kodi_bin=""
+for candidate in /usr/lib/*/kodi/kodi.bin /usr/lib/kodi/kodi.bin; do
+    if [ -x "${candidate}" ]; then
+        kodi_bin="${candidate}"
+        break
+    fi
+done
+[ -n "${kodi_bin}" ] || bashio::exit.nok "kodi.bin not found"
 
 args=(--standalone --windowing=gbm)
 if [ "${log_level}" = "debug" ]; then
     args+=(--debug)
 fi
-if [ -n "${extra_args}" ]; then
-    # Deliberate word splitting: extra_args is a user-supplied argument list.
-    # shellcheck disable=SC2206
-    extra=( ${extra_args} )
-    args+=("${extra[@]}")
-fi
 
-bashio::log.info "Starting Kodi (draft): ${args[*]}"
-exec /usr/lib/kodi/kodi.bin "${args[@]}"
+bashio::log.info "Starting Kodi (draft): ${kodi_bin} ${args[*]}"
+exec "${kodi_bin}" "${args[@]}"

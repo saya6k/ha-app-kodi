@@ -18,19 +18,43 @@ Home Assistant OS(Raspberry Pi 5)에서 Kodi를 실행하는 앱입니다.
 
 | 옵션 | 기본값 | 설명 |
 | --- | --- | --- |
-| `hdmi_port` | `auto` | 사용할 HDMI 출력 (`auto`, `hdmi0`, `hdmi1`) |
-| `audio_device` | (비움) | ALSA 출력 장치. 비우면 HDMI 자동 감지 |
-| `cec_enabled` | `true` | HDMI-CEC 리모컨 사용 |
-| `cec_port` | `auto` | CEC 어댑터 (`auto`, `cec0`, `cec1`) |
-| `hardware_decode` | `auto` | 하드웨어 디코딩 (`auto`, `hevc`, `off`) |
-| `webserver` | `true` | Kodi HTTP/JSON-RPC 서버 사용 |
+| `audio_device` | (비움) | ALSA 출력 장치(예: `hdmi:CARD=vc4hdmi0,DEV=0`). 비우면 연결된 HDMI 자동 감지, 연결된 포트가 없으면 `vc4hdmi0` |
+| `webserver` | `false` | Kodi HTTP/JSON-RPC 서버 사용 (`webserver_password` 필수) |
 | `webserver_port` | `8080` | Kodi HTTP/JSON-RPC 포트 |
+| `webserver_password` | (비움) | 웹 서버 비밀번호(사용자명은 `kodi`). 웹 서버를 켰는데 비어 있으면 앱이 시작되지 않습니다 |
 | `log_level` | `info` | 앱 로그 수준 (`debug`, `info`) |
-| `extra_args` | (없음) | Kodi 실행 인자 추가 |
+
+위 옵션은 앱이 시작할 때마다 Kodi 설정에 다시 적용됩니다. Kodi 화면에서 같은 항목을
+바꿔도 다음 시작 때 옵션 값으로 돌아갑니다. 그 밖의 Kodi 설정(하드웨어 디코딩, 해상도,
+자막, HDMI-CEC 등)은 Kodi 화면에서 바꾸며 앱이 건드리지 않습니다.
+
+Kodi의 "다른 앱에서 원격 제어 허용"(EventServer와 인증 없는 9090 포트)은 보안상 앱이
+시작할 때마다 끕니다.
+
+TV는 Kodi가 처음 찾은 연결된 HDMI 포트에 출력됩니다. HDMI 포트는 하나만 연결하세요.
+
+## 보안 주의
+
+이 앱은 하드웨어 전체 접근(`full_access`)과 호스트 네트워크로 실행되며, Supervisor
+보안 등급이 최저 수준이 됩니다. Kodi 웹 서버에 접근할 수 있는 사람은 Kodi 애드온을 설치해
+**Raspberry Pi 호스트 전체를 제어**할 수 있습니다.
+
+- 웹 서버에는 강한 비밀번호를 쓰세요. Kodi 웹 서버는 HTTPS를 지원하지 않아 비밀번호가
+  LAN에 평문 HTTP로 전송되고, 앱 옵션과 Kodi 설정(HA 백업 포함)에도 평문으로 저장됩니다.
+  다른 곳에 쓰는 비밀번호를 재사용하지 마세요.
+- 신뢰할 수 없는 Kodi 애드온 저장소는 추가하지 마세요.
+
+## Home Assistant 연동
+
+웹 서버를 켠 뒤 Home Assistant에서 Kodi 통합을 **직접 추가**하세요(자동 발견은 아직
+지원하지 않습니다). 호스트는 Home Assistant 주소, 포트는 `webserver_port`, 사용자명은
+`kodi`, 비밀번호는 `webserver_password`입니다.
 
 ## 데이터와 네트워크 저장소
 
-- Kodi 프로필과 라이브러리 DB는 앱 데이터(`/data/.kodi`)에 저장됩니다.
+- Kodi 프로필과 라이브러리 DB는 앱 데이터(`/data/.kodi`)에 저장되며 HA 백업에
+  포함됩니다. 썸네일, 임시 파일, 애드온 다운로드 캐시는 다시 만들 수 있으므로 백업에서
+  제외됩니다.
 - `/media`와 `/share`가 마운트됩니다.
 - Home Assistant에서 **설정 → 시스템 → 저장소 → 네트워크 저장소 추가**로 만든 마운트 중
   용도가 **Media**인 것은 `/media/<이름>`, **Share**인 것은 `/share/<이름>` 경로로
@@ -44,5 +68,10 @@ Home Assistant OS(Raspberry Pi 5)에서 Kodi를 실행하는 앱입니다.
 - Raspberry Pi 5는 HEVC/H.265만 하드웨어 디코딩하며 H.264는 소프트웨어
   디코딩입니다. 4K H.264, Dolby Vision 등은 재생되지 않거나 성능이 부족할 수 있습니다.
 - HA OS 호스트 콘솔/다른 앱과 DRM·CEC·ALSA 장치를 공유하므로 첫 버전은 실험적입니다.
+- Home Assistant의 **HDMI-CEC 통합**을 쓰고 있다면 같은 CEC 어댑터를 두고 충돌합니다.
+  둘 중 하나만 사용하세요.
+- HA OS는 HDMI 콘솔에 로그인 없이 `ha` CLI를 띄웁니다. Kodi에서 USB 키보드로 입력한
+  키가 이 콘솔에도 전달될 수 있는지는 아직 확인 중입니다. 확인 전에는 USB 키보드 대신
+  CEC 리모컨이나 원격 앱을 쓰세요.
 - Kodi는 XBMC Foundation의 상표입니다. 이 앱은 독립적인 커뮤니티 프로젝트이며
   XBMC Foundation, Kodi, Home Assistant와 제휴하거나 보증받지 않습니다.

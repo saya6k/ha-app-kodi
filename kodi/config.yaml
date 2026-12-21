@@ -14,32 +14,33 @@ machine:
 init: false
 startup: application
 boot: auto
+# Kodi needs time to stop cleanly and flush its databases.
+timeout: 30
 host_network: true
 udev: true
 # DRAFT: full_access is the simplest way to reach DRM/KMS, CEC, ALSA, V4L2 and
 # input devices during Phase 1 bring-up. It requires Protection mode off.
 # Phase 3 will evaluate narrowing this with devices/video/privileged.
 full_access: true
+# String form: "- media: rw" parses as a dict without `type`, which Supervisor
+# silently skips.
 map:
-  - media: rw
-  - share: rw
+  - media:rw
+  - share:rw
+# Regenerable data; thumbnails alone can reach several GB.
+backup_exclude:
+  - "*/userdata/Thumbnails"
+  - "*/.kodi/temp"
+  - "*/addons/packages"
 options:
-  hdmi_port: auto
   audio_device: ""
-  cec_enabled: true
-  cec_port: auto
-  hardware_decode: auto
-  webserver: true
+  webserver: false
   webserver_port: 8080
+  webserver_password: ""
   log_level: info
-  extra_args: ""
 schema:
-  hdmi_port: list(auto|hdmi0|hdmi1)
   audio_device: str?
-  cec_enabled: bool
-  cec_port: list(auto|cec0|cec1)
-  hardware_decode: list(auto|hevc|off)
   webserver: bool
   webserver_port: int(1,65535)
+  webserver_password: password?
   log_level: list(debug|info)
-  extra_args: str?
