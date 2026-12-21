@@ -1,0 +1,45 @@
+#!/usr/bin/python3
+"""Write option-owned keys into guisettings.xml before Kodi starts (SPEC §6.3).
+
+Usage: kodi-apply-settings <guisettings.xml>
+Values come from the environment so the password never appears in argv.
+"""
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+path = sys.argv[1]
+webserver = os.environ["KODI_WEBSERVER"] == "true"
+
+owned = {
+    "audiooutput.audiodevice": "ALSA:" + os.environ["KODI_AUDIO_DEVICE"],
+    "services.webserver": "true" if webserver else "false",
+    "services.webserverport": os.environ["KODI_WEBSERVER_PORT"],
+    "services.webserverauthentication": "true",
+    "services.webserverusername": "kodi",
+    "services.webserverpassword": os.environ.get("KODI_WEBSERVER_PASSWORD", ""),
+    # esenabled also starts the unauthenticated JSON-RPC TCP server (9090).
+    "services.esenabled": "false",
+    "services.esallinterfaces": "false",
+}
+
+if os.path.exists(path):
+    tree = ET.parse(path)
+    root = tree.getroot()
+else:
+    root = ET.Element("settings", version="2")
+    tree = ET.ElementTree(root)
+
+existing = {s.get("id"): s for s in root.findall("setting")}
+for key, value in owned.items():
+    node = existing.get(key)
+    if node is None:
+        node = ET.SubElement(root, "setting", id=key)
+    # Kodi drops values still marked default="true" in favour of its defaults.
+    node.attrib.pop("default", None)
+    node.text = value
+
+tmp = path + ".tmp"
+tree.write(tmp, encoding="utf-8", xml_declaration=False)
+os.chmod(tmp, 0o600)
+os.replace(tmp, path)

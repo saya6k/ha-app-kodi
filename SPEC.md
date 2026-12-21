@@ -244,7 +244,7 @@ Supervisor 내부 경로를 쓰지 않는다.
   - **옵션 소유 키**: 앱이 **매 시작 시 Kodi 실행 전에** `userdata/guisettings.xml`에
     적용한다.
     - `audiooutput.audiodevice` = `ALSA:` + `audio_device`(또는 자동 감지 값).
-      앱은 `KODI_AE_SINK=ALSA`도 설정한다.
+      앱은 `--audio-backend=alsa`로 실행한다(PipeWire/PulseAudio 미사용).
     - `services.webserver`, `services.webserverport`, `services.webserverauthentication=true`,
       `services.webserverusername=kodi`, `services.webserverpassword`.
     - `services.esenabled=false`, `services.esallinterfaces=false` (옵션 없이 항상 강제).

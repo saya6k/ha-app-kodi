@@ -5,15 +5,10 @@
 #
 # TODO Phase 1:
 #   - verify the exact Kodi GBM entrypoint/flags for the chosen runtime
-#   - apply option-owned keys to guisettings.xml before every start (SPEC §6.3):
-#     audiooutput.audiodevice (ALSA: prefix), webserver enable/port/password,
-#     webserverusername=kodi, and always services.esenabled/esallinterfaces=false
-#     (they open unauthenticated JSON-RPC on 9090/tcp, not just EventServer)
 # ==============================================================================
 set -euo pipefail
 
 export HOME=/data
-export KODI_AE_SINK=ALSA
 mkdir -p /data/.kodi
 
 # Phase 0 probe mode: keep the container up without Kodi so modetest, cec-ctl,
@@ -21,6 +16,7 @@ mkdir -p /data/.kodi
 # /data, can be written from the SSH app.
 if [ -f /share/kodi-hold ]; then
     bashio::log.warning "/share/kodi-hold exists: not starting Kodi"
+    /usr/local/bin/kodi-probe || true
     exec sleep infinity
 fi
 
@@ -29,6 +25,28 @@ fi
 if bashio::config.true 'webserver' && bashio::config.is_empty 'webserver_password'; then
     bashio::exit.nok "webserver is enabled but webserver_password is empty"
 fi
+
+# Option-owned Kodi settings (SPEC §6.3), applied while Kodi is not running.
+audio_device="$(bashio::config 'audio_device' '')"
+audio_device="${audio_device#ALSA:}"
+if [ -z "${audio_device}" ]; then
+    # HDMI-A-1 <-> vc4hdmi0, HDMI-A-2 <-> vc4hdmi1 (poc/RESULTS.md). With no
+    # TV connected, fall back to the first port.
+    audio_device="hdmi:CARD=vc4hdmi0,DEV=0"
+    for n in 1 2; do
+        if [ "$(cat "/sys/class/drm/card1-HDMI-A-${n}/status" 2>/dev/null)" = "connected" ]; then
+            audio_device="hdmi:CARD=vc4hdmi$((n - 1)),DEV=0"
+            break
+        fi
+    done
+fi
+bashio::log.info "Audio device: ${audio_device}"
+mkdir -p /data/.kodi/userdata
+KODI_AUDIO_DEVICE="${audio_device}" \
+KODI_WEBSERVER="$(bashio::config 'webserver')" \
+KODI_WEBSERVER_PORT="$(bashio::config 'webserver_port')" \
+KODI_WEBSERVER_PASSWORD="$(bashio::config 'webserver_password' '')" \
+    /usr/local/bin/kodi-apply-settings /data/.kodi/userdata/guisettings.xml
 
 log_level="$(bashio::config 'log_level' 'info')"
 
@@ -43,7 +61,8 @@ for candidate in /usr/lib/*/kodi/kodi.bin /usr/lib/kodi/kodi.bin; do
 done
 [ -n "${kodi_bin}" ] || bashio::exit.nok "kodi.bin not found"
 
-args=(--standalone --windowing=gbm)
+# --logging=console mirrors kodi.log into the HA app log.
+args=(--standalone --windowing=gbm --audio-backend=alsa --logging=console)
 if [ "${log_level}" = "debug" ]; then
     args+=(--debug)
 fi

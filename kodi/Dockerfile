@@ -18,21 +18,35 @@ ENV S6_SERVICES_GRACETIME=20000
 # The base image is labeled io.hass.type=base; Supervisor's own value is "app".
 LABEL io.hass.type="app"
 
+# The legacy raspberrypi.gpg.key has only SHA1 binding signatures, which
+# trixie's sqv rejects since 2026-02-01; take the keyring package instead,
+# pinned by hash.
+ARG RPI_KEYRING_DEB=raspberrypi-archive-keyring_2025.1+rpt1_all.deb
+ARG RPI_KEYRING_SHA256=2e727149d7acb8cc7f604e66d0049161039c8aa1eaf1175e54f9e69d963d60e4
+
 RUN \
-    curl -fsSL https://archive.raspberrypi.com/debian/raspberrypi.gpg.key \
-        -o /usr/share/keyrings/raspberrypi-archive-keyring.asc \
+    curl -fsSL -o /tmp/keyring.deb \
+        "https://archive.raspberrypi.com/debian/pool/main/r/raspberrypi-archive-keyring/${RPI_KEYRING_DEB}" \
+    && echo "${RPI_KEYRING_SHA256}  /tmp/keyring.deb" | sha256sum -c - \
+    && dpkg-deb --fsys-tarfile /tmp/keyring.deb \
+        | tar -xO ./usr/share/keyrings/raspberrypi-archive-keyring.pgp \
+        > /usr/share/keyrings/raspberrypi-archive-keyring.pgp \
+    && rm /tmp/keyring.deb \
     && printf '%s\n' \
         'Types: deb' \
         'URIs: https://archive.raspberrypi.com/debian/' \
         'Suites: trixie' \
         'Components: main' \
-        'Signed-By: /usr/share/keyrings/raspberrypi-archive-keyring.asc' \
+        'Signed-By: /usr/share/keyrings/raspberrypi-archive-keyring.pgp' \
         > /etc/apt/sources.list.d/raspi.sources \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
         alsa-utils \
         cec-utils \
         dbus \
+        fonts-noto-core \
+        fonts-noto-mono \
+        fonts-roboto-unhinted \
         jq \
         kodi \
         libasound2-plugins \
@@ -56,7 +70,8 @@ RUN \
 
 COPY rootfs /
 
-RUN chmod +x /etc/s6-overlay/s6-rc.d/kodi/run /etc/s6-overlay/s6-rc.d/kodi/finish
+RUN chmod +x /etc/s6-overlay/s6-rc.d/kodi/run /etc/s6-overlay/s6-rc.d/kodi/finish \
+    /usr/local/bin/kodi-probe /usr/local/bin/kodi-apply-settings
 
 # TODO Phase 1: process-based healthcheck. The webserver is off by default and
 # password-protected, so an HTTP probe cannot be the health signal.

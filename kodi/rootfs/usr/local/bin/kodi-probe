@@ -1,0 +1,43 @@
+#!/bin/bash
+# Read-only Phase 0 hardware probe (PLAN.md Phase 0). Runs in /share/kodi-hold
+# mode and prints to the app log; it changes no device state.
+set -u
+
+section() { printf '\n===== %s =====\n' "$*"; }
+run() { printf '$ %s\n' "$*"; "$@" 2>&1 || printf '(exit %s)\n' "$?"; }
+
+section "packages"
+run dpkg-query -W -f='${Package} ${Version}\n' kodi-bin libcec7 libgl1-mesa-dri libegl-mesa0 libgbm1
+run sh -c "dpkg-query -W -f='\${Package} \${Version}\n' 'libavcodec*' 'libavfilter*'"
+
+section "device nodes"
+run sh -c 'ls -l /dev/dri /dev/video* /dev/media* /dev/cec* /dev/snd /dev/dma_heap /dev/input'
+
+section "DRM connectors"
+for f in /sys/class/drm/card*-*/status; do
+    printf '%s: %s\n' "${f%/status}" "$(cat "$f")"
+done
+run modetest -M vc4 -c
+
+section "V4L2 / media controller"
+run v4l2-ctl --list-devices
+for m in /dev/media*; do
+    [ -e "$m" ] && run media-ctl -d "$m" -p
+done
+run v4l2-ctl -d /dev/video19 --all
+
+section "CEC"
+for c in /dev/cec*; do
+    [ -e "$c" ] && run cec-ctl -d "$c"
+done
+
+section "ALSA"
+run cat /proc/asound/cards
+run aplay -l
+run sh -c 'aplay -L | grep -A1 "^hdmi"'
+run sh -c 'fuser -v /dev/snd/* 2>&1 || true'
+
+section "Kodi binary"
+for k in /usr/lib/*/kodi/kodi.bin; do
+    run sh -c "ldd '$k' | grep -E 'cec|avcodec|gbm|EGL|GLES|drm|input'"
+done

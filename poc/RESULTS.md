@@ -67,11 +67,51 @@ HA SSH 애드온 컨테이너에서는 `/dev`와 호스트 프로세스가 보�
 임시 테스트 컨테이너(`full_access: true`, `host_network: true`, Protection mode off)
 에서 확인해야 한다.
 
-- [ ] `card1`(vc4-drm) DRM master 획득 가능 여부 / HAOS 콘솔의 점유 여부
-- [ ] GBM + EGL(V3D)로 실제 화면 출력(`modetest`, `kmscube` 등)
-- [ ] HDMI-A-1 / HDMI-A-2 커넥터와 `/dev/cec0`/`/dev/cec1`, ALSA `card0`/`card1`의
-      물리 HDMI 포트 대응 관계
-- [ ] `/dev/video19`(`rpi-hevc-dec`)로 HEVC 샘플 디코드 및 CPU 사용률
-- [ ] `/dev/cec0`/`/dev/cec1`로 TV 리모컨 수신(`cec-ctl` 등)
-- [ ] `/dev/snd/pcmC?D0p`로 `aplay` HDMI 재생
+- [ ] `card1`(vc4-drm) DRM master 획득 가능 여부 / HAOS 콘솔의 점유 여부 — TV 연결 필요
+- [ ] GBM + EGL(V3D)로 실제 화면 출력(`modetest`, `kmscube` 등) — TV 연결 필요
+- [x] HDMI-A-1 / HDMI-A-2 커넥터와 `/dev/cec0`/`/dev/cec1`, ALSA `card0`/`card1`의
+      대응 관계 (아래 2026-12-21 결과)
+- [ ] `/dev/video19`(`rpi-hevc-dec`)로 HEVC 샘플 디코드 및 CPU 사용률 — TV 연결 필요
+- [ ] `/dev/cec0`/`/dev/cec1`로 TV 리모컨 수신(`cec-ctl` 등) — TV 연결 필요
+- [ ] `/dev/snd/pcmC?D0p`로 `aplay` HDMI 재생 — TV 연결 필요
 - [ ] 컨테이너에서 udev/libinput으로 입력 장치 인식
+
+## 2026-12-21 테스트 앱 컨테이너 결과 (HDMI 미연결)
+
+`local_kodi`를 로컬 앱으로 설치(`full_access`, `host_network`, Protection mode off)해
+확인했다. 측정 시 두 HDMI 커넥터 모두 `disconnected`, CEC 물리 주소 `f.f.f.f`였다(TV 미연결).
+프로브는 `/share/kodi-hold` 모드의 `kodi-probe` 출력이다.
+
+### 빌드
+
+- `archive.raspberrypi.com/debian/raspberrypi.gpg.key`는 SHA1 바인딩 서명만 있어 trixie
+  `sqv`가 2026-02-01부터 거부한다(`apt-get update` 실패, exit 100). 해시 고정한
+  `raspberrypi-archive-keyring_2025.1+rpt1_all.deb`의 `raspberrypi-archive-keyring.pgp`로 해결.
+- 설치 결과: `kodi-bin 3:21.3+dfsg-1+rpt3`, `libavcodec61`/`libavfilter10 8:7.1.6-0+deb13u1+rpt1`,
+  `libcec7 7.0.0-1+rpt1`, Mesa(`libgl1-mesa-dri`/`libegl-mesa0`/`libgbm1`) `26.2.8-1~bpo13+0~rpt1`.
+  로컬 이미지 304 MB.
+- `--no-install-recommends`로 `kodi-data`의 Recommends 폰트(`fonts-noto-core`, `fonts-noto-mono`,
+  `fonts-roboto-unhinted`)가 빠져 Estuary 폰트 로드 오류 → 명시 설치.
+- Kodi 21.3 CLI: `--logging=console`, `--audio-backend=alsa` 지원.
+
+### 장치 (컨테이너 내부)
+
+| 항목 | 결과 |
+| --- | --- |
+| HEVC | `rpi-hevc-dec` = `/dev/video19` + **`/dev/media2`**. stateless HEVC 컨트롤, `S265` 입력 |
+| 기타 V4L2 | `/dev/video20–35`, `/dev/media0–1` = `pispbe`(ISP, Kodi 불필요) |
+| dma_heap | `/dev/dma_heap/{system,linux,cma,default_cma_region}` (root 전용 0600) |
+| 포트 매핑 | `HDMI-A-1`(connector 35) ↔ `/dev/cec0`(`vc4-hdmi-0`) ↔ ALSA `vc4hdmi0`; `HDMI-A-2`(connector 44) ↔ `/dev/cec1` ↔ `vc4hdmi1` (cec-ctl의 DRM Connector Info) |
+| ALSA | `hdmi:CARD=vc4hdmi0,DEV=0`, `hdmi:CARD=vc4hdmi1,DEV=0`. `/proc/asound`은 컨테이너에서 보이지 않음 |
+| GPU | `GL_RENDERER = V3D 7.1.7.0`, OpenGL ES 3.1 |
+
+### Kodi 동작 (HDMI 미연결)
+
+- `CWinSystemGbm`: Atomic/Legacy DRM 초기화 실패 로그 후에도 1280x720 GUI로 기동해 계속 실행된다
+  (크래시·앱 정지 없음). TV 연결 후 출력되는지는 미확인.
+- 오디오: HDMI 싱크가 없어 `hdmi:CARD=vc4hdmi0` 열기 실패를 0.5초마다 재시도(로그 노이즈).
+- 옵션 강제 전: `ES: Starting UDP Event server on port 9777`, `JSONRPC Server: Successfully initialized`
+  (Kodi 기본 `services.esenabled=true`). LAN에서 TCP 8080/9090은 닫혀 있음(`esallinterfaces=false`).
+  `kodi-apply-settings` 적용 후에는 둘 다 시작하지 않음.
+- zeroconf: `CZeroconfAvahi::createClient() failed` (avahi/D-Bus 없음). D-Bus 미연결 경고 다수(무해).
+- 정지: SIGTERM 후 약 6초 만에 `exited with code 0` — s6 기본 3초였다면 강제 종료됐을 시간.
