@@ -92,7 +92,7 @@ HAOS Supervisor
       무인증 JSON-RPC 9090/tcp는 항상 off(§8.1)
 ```
 
-- Kodi는 HA PulseAudio(`audio: true`)를 쓰지 않고 ALSA HDMI를 직접 사용한다.
+- Kodi는 HA PulseAudio로 출력하지 않고 ALSA HDMI를 직접 사용한다(`audio: true`는 카드 전환용, §7.3).
   Assist Satellite 앱은 HA PulseAudio + USB 마이크/스피커를 사용한다. 단, HA audio
   플러그인이 vc4 HDMI 카드를 직접 열 수 있으므로 "충돌 없음"은 Phase 0 검증 대상이다(§7.3).
 - 컨테이너는 HAOS 커널 드라이버를 그대로 사용한다(커널/펌웨어 자체를 넣지 않음).
@@ -298,10 +298,11 @@ Supervisor 내부 경로를 쓰지 않는다.
 - `audio_device`가 비어 있으면 `/sys/class/drm/card1-HDMI-A-N/status`가 `connected`인
   포트의 `vc4hdmiN`을 선택한다(커넥터 ↔ 카드 매핑은 Phase 0에서 확정). 연결된 포트가
   없으면(TV 꺼짐 상태로 부팅) `vc4hdmi0`으로 둔다.
-- **HA audio 플러그인 점유 리스크**: 실측 시 HA 오디오에 `Dummy Output`만 있었지만,
-  TV 연결 시 HA PulseAudio가 vc4 HDMI sink를 열어 Kodi가 "device busy"로 실패할 수 있다.
-  Phase 0에서 TV를 연결한 상태로 확인하고, 점유되면 완화책(HA 오디오 프로필 off,
-  `audio: true`로 PulseAudio 경유 등)을 결정한다.
+- **HA audio 플러그인 점유 (2026-12-26 확인)**: TV를 연결하면 HA PulseAudio가 유휴 상태에서도
+  HDMI sink를 열어 두어 Kodi의 ALSA 출력이 실패한다. 패스스루를 위해 ALSA 직접 출력을 유지하고,
+  `kodi-pulse-card`가 Kodi 시작 전 해당 카드의 PulseAudio 프로필만 `off`로 바꿨다가 종료 시
+  되돌린다. 이전 프로필은 `/data`에 저장해 강제 종료로 `off`가 남아도 다음 종료 때 복원한다.
+  `audio: true`는 이 제어에만 쓴다. Kodi 실행 중에는 HA가 HDMI로 소리를 낼 수 없다.
 - LVA Assist Satellite 앱은 HA PulseAudio(`audio: true`)로 USB 마이크/스피커 사용.
 
 ### 7.4 HDMI-CEC
@@ -372,7 +373,7 @@ Kodi 앱은 HA의 사용자 풀이나 다른 앱의 권한을 자동으로 상�
 | `homeassistant_api` (Core API 프록시) | 미사용(false) | 켜면 앱이 HA 관리자로 동작하므로 보안상 기본 비활성. 필요 시 HA가 Kodi를 제어하는 공식 Kodi 연동(JSON-RPC)을 HA 쪽에서 구성 |
 | `hassio_api` / `hassio_role` | 미사용(false) | `/mounts` API 조회는 `manager` 역할이 필요해 보안 등급이 낮아짐. `/media`·`/share` 파일시스템 경로와 `/proc/self/mountinfo`로 충분하므로 API 권한 불필요 |
 | Linux capabilities / `privileged` | 앱별 독립 | 다른 앱(Assist Satellite 등)의 권한을 물려받지 않음. Kodi 앱 자체의 `full_access`(초안) 또는 Phase 3의 `devices`/`udev`/`privileged` 조합으로만 부여 |
-| HA 오디오(PulseAudio, `audio: true`) | 선택(미사용) | 기본은 ALSA HDMI 직접 사용. HA audio 플러그인이 HDMI를 점유하면 PulseAudio 경유를 재검토(§7.3) |
+| HA 오디오(PulseAudio, `audio: true`) | 카드 제어에만 사용 | 출력은 ALSA HDMI 직접 사용. Kodi 실행 중 HDMI 카드를 PulseAudio에서 넘겨받는다(§7.3) |
 | Network Storage 자격 증명/uid·gid | Supervisor가 관리 | Kodi 앱은 마운트된 경로만 사용. 마운트 소유권/읽기 전용은 Supervisor 마운트 옵션을 따르고, 앱 컨테이너는 root로 실행되어 접근 |
 | HA 장기 액세스 토큰 | 기본 저장 안 함 | Kodi 내부 HA 연동 애드온이 필요하면 해당 애드온 설정(=`/data/.kodi`)에 최소 권한 토큰을 두는 방안을 별도 검토. 앱 `config.yaml`/옵션에는 두지 않음 |
 

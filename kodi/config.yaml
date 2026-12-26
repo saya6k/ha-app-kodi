@@ -18,6 +18,9 @@ boot: auto
 timeout: 30
 host_network: true
 udev: true
+# Only to release the HDMI card from HA's PulseAudio; Kodi itself uses ALSA
+# directly for passthrough (SPEC §7.3).
+audio: true
 # DRAFT: full_access is the simplest way to reach DRM/KMS, CEC, ALSA, V4L2 and
 # input devices during Phase 1 bring-up. It requires Protection mode off.
 # Phase 3 will evaluate narrowing this with devices/video/privileged.

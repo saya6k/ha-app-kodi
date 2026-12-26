@@ -72,6 +72,7 @@ RUN \
         libinput10 \
         libudev1 \
         mesa-utils \
+        pulseaudio-utils \
         udev \
         v4l-utils \
     && rm -rf /var/lib/apt/lists/* \
@@ -83,7 +84,7 @@ COPY rootfs /
 COPY --from=shim /src/dmaheap_shim.so /usr/local/lib/dmaheap_shim.so
 
 RUN chmod +x /etc/s6-overlay/s6-rc.d/kodi/run /etc/s6-overlay/s6-rc.d/kodi/finish \
-    /usr/local/bin/kodi-probe /usr/local/bin/kodi-apply-settings
+    /usr/local/bin/kodi-probe /usr/local/bin/kodi-apply-settings /usr/local/bin/kodi-pulse-card
 
 # TODO Phase 1: process-based healthcheck. The webserver is off by default and
 # password-protected, so an HTTP probe cannot be the health signal.

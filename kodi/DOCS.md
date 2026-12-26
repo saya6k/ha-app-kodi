@@ -69,6 +69,8 @@ TV는 Kodi가 처음 찾은 연결된 HDMI 포트에 출력됩니다. HDMI 포�
 - Raspberry Pi 5는 HEVC/H.265만 하드웨어 디코딩하며 H.264는 소프트웨어
   디코딩입니다. 4K H.264, Dolby Vision 등은 재생되지 않거나 성능이 부족할 수 있습니다.
 - HA OS 호스트 콘솔/다른 앱과 DRM·CEC·ALSA 장치를 공유하므로 첫 버전은 실험적입니다.
+- Kodi가 실행되는 동안 Home Assistant는 Kodi가 쓰는 HDMI로 소리를 낼 수 없습니다. Kodi를
+  정지하면 원래대로 돌아옵니다. USB 스피커 등 다른 오디오 장치는 영향을 받지 않습니다.
 - Home Assistant의 **HDMI-CEC 통합**을 쓰고 있다면 같은 CEC 어댑터를 두고 충돌합니다.
   둘 중 하나만 사용하세요.
 - HA OS는 HDMI 콘솔에 로그인 없이 `ha` CLI를 띄웁니다. Kodi에서 USB 키보드로 입력한

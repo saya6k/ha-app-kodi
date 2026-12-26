@@ -1,0 +1,42 @@
+#!/bin/bash
+# Hand an ALSA card over from HA's PulseAudio to Kodi and back (SPEC §7.3).
+# HA's PulseAudio keeps an idle HDMI sink open, so Kodi's direct ALSA output
+# (needed for passthrough) fails until the card's profile is "off".
+#
+# Usage: kodi-pulse-card acquire <alsa device> | release
+set -euo pipefail
+
+# In /data so that a profile left "off" by a killed container is still
+# restored the next time Kodi stops.
+state=/data/pulse-card-profile
+
+pa() { timeout 3 pactl "$@"; }
+
+case "$1" in
+    acquire)
+        [[ "$2" =~ CARD=([^,]+) ]] || exit 0
+        index=""
+        for id in /sys/class/sound/card*/id; do
+            if [ "$(cat "${id}")" = "${BASH_REMATCH[1]}" ]; then
+                index="${id//[^0-9]/}"
+            fi
+        done
+        [ -n "${index}" ] || exit 0
+
+        found="$(pa -f json list cards | jq -r --arg i "${index}" \
+            '.[] | select(.properties["alsa.card"] == $i) | "\(.name) \(.active_profile)"')"
+        [ -n "${found}" ] || exit 0
+        read -r card profile <<< "${found}"
+        [ "${profile}" != "off" ] || exit 0
+        printf '%s %s\n' "${card}" "${profile}" > "${state}"
+        pa set-card-profile "${card}" off
+        echo "Released ${card} (${profile}) from Home Assistant audio"
+        ;;
+    release)
+        [ -f "${state}" ] || exit 0
+        read -r card profile < "${state}"
+        pa set-card-profile "${card}" "${profile}"
+        rm "${state}"
+        echo "Returned ${card} (${profile}) to Home Assistant audio"
+        ;;
+esac

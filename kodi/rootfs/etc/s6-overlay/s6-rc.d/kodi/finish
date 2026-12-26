@@ -14,6 +14,9 @@ bashio::log.info \
     "Service kodi exited with code ${exit_code_service}" \
     "(by signal ${exit_code_signal})"
 
+/usr/local/bin/kodi-pulse-card release \
+    || bashio::log.warning "Could not return the HDMI card to Home Assistant audio"
+
 # Kodi exit codes: 0 quit, 64 power off, 65 restart app, 66 reboot. Kodi cannot
 # power off or reboot the HAOS host, so 0/64/66 stop the app cleanly; 65 falls
 # through to the s6 restart (SPEC §4.2).

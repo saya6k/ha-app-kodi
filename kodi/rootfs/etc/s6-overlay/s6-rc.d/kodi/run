@@ -48,6 +48,8 @@ if [ -z "${audio_device}" ]; then
     done
 fi
 bashio::log.info "Audio device: ${audio_device}"
+/usr/local/bin/kodi-pulse-card acquire "${audio_device}" \
+    || bashio::log.warning "Could not release the card from Home Assistant audio; Kodi may have no sound"
 mkdir -p /data/.kodi/userdata
 KODI_AUDIO_DEVICE="${audio_device}" \
 KODI_WEBSERVER="$(bashio::config 'webserver')" \
