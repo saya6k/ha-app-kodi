@@ -185,6 +185,7 @@ HDMI-A-2에 1080p SDR TV(KTC 43인치, EDID 오디오: LPCM 2ch, AC-3 5.1)를 �
 | AC-3 패스스루 | `pt-ac3`, ALSA `AES0=0x06`, 49초 전체 재생(소리는 직접 들어 확인하지 않음). 저장된 `passthroughdevice=Default`로는 디코딩으로 바뀌어 옵션 소유 키로 옮김 |
 | AV 싱크 | 플래시와 소리 일치(육안) |
 | 주사율 전환 중 오디오 | HDMI 장치를 순간적으로 열지 못하면 Kodi가 ALSA `default`(PulseAudio 빈 출력)로 넘어가 무음. `/data/.asoundrc`로 `default`를 HDMI로 지정. HDMI를 약 0.25초 가로채 실패를 만들면 0.5초 뒤 다시 열고 재생이 약 4초 늦게 시작, 5초 가로채면 그 재생은 멈춘 채 회복하지 못함(다시 재생하면 정상) |
+| `full_access` 제거 | `video: true` + `devices` 목록으로 4K HEVC(`ff-hevc-drm_prime`), H.264, `pt-ac3`, CEC 켜기/끄기 모두 동작. Supervisor 등급 1 → 4. 입력 장치를 나중에 꽂는 경우는 미확인 |
 | 치지직 라이브 | FFmpeg 7.1.1+가 `.m4v` HLS 세그먼트를 거부해 실패. `plugin.video.chzzk` 0.8.1에서 해결 |
 
 미확인: CEC 리모컨 입력(TV 리모컨이 없어 사운드바 리모컨으로 음량만 조작), 리모컨 전원 키, 4K/HDR 출력, E-AC-3·DTS·TrueHD 패스스루(지원 리시버 필요), USB 키보드 입력의 tty1 누출,

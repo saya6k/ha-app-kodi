@@ -27,7 +27,7 @@ if [ -f /share/kodi-hold ]; then
     exec sleep infinity
 fi
 
-# With full_access + host_network, an unauthenticated JSON-RPC lets anyone on
+# With host_network, an unauthenticated JSON-RPC lets anyone on
 # the LAN install add-ons and run code as root on the host (SPEC §8).
 if bashio::config.true 'webserver' && bashio::config.is_empty 'webserver_password'; then
     bashio::exit.nok "webserver is enabled but webserver_password is empty"

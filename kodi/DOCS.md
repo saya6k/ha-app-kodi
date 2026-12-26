@@ -1,20 +1,18 @@
 # Kodi
 
-> **실험적 초안 (WIP).** 아직 설치 가능한 릴리스가 아니며, HDMI/GBM/CEC/하드웨어
-> 디코딩은 Phase 1–2에서 구현·검증할 예정입니다. 설계와 로드맵은 저장소의
-> [PLAN.md](https://github.com/saya6k/ha-app-kodi/blob/main/PLAN.md)를 참고하세요.
+> **실험적 버전입니다.** Raspberry Pi 5 한 대와 1080p SDR TV에서만 확인했습니다. 로드맵은
+> 저장소의 [PLAN.md](https://github.com/saya6k/ha-app-kodi/blob/main/PLAN.md)를
+> 참고하세요.
 
 Home Assistant OS(Raspberry Pi 5)에서 Kodi를 실행하는 앱입니다.
 
-## 요구 사항 (목표)
+## 요구 사항
 
 - Home Assistant OS 18.x, Raspberry Pi 5 (`raspberrypi5-64`, aarch64)
 - TV에 연결된 HDMI 케이블 (영상/오디오, HDMI-CEC 리모컨)
-- 보호 모드(Protection mode) 해제 — 초안은 하드웨어 전체 접근(`full_access`)을
-  사용합니다 (DRM/KMS, `/dev/cec*`, `/dev/snd`, `/dev/video19`, `/dev/input`).
 - 미디어 파일은 `/media` 또는 `/share`에 두고 Kodi에서 소스로 추가합니다.
 
-## 옵션 (초안)
+## 옵션
 
 | 옵션 | 기본값 | 설명 |
 | --- | --- | --- |
@@ -35,14 +33,17 @@ TV는 Kodi가 처음 찾은 연결된 HDMI 포트에 출력됩니다. HDMI 포�
 
 ## 보안 주의
 
-이 앱은 하드웨어 전체 접근(`full_access`)과 호스트 네트워크로 실행되며, Supervisor
-보안 등급이 최저 수준이 됩니다. Kodi 웹 서버에 접근할 수 있는 사람은 Kodi 애드온을 설치해
-**Raspberry Pi 호스트 전체를 제어**할 수 있습니다.
+이 앱은 보호 모드를 켠 채로 실행되며, 화면·디코더·CEC·HDMI 오디오·입력 장치만
+사용합니다. 하지만 호스트 네트워크를 쓰고 `/media`와 `/share`를 쓰기 가능으로 마운트합니다.
+Kodi 웹 서버에 접근할 수 있는 사람은 Kodi 애드온을 설치해 **이 앱 안에서 임의의 코드를
+실행하고 해당 폴더의 파일을 바꾸거나 지울 수** 있습니다.
 
 - 웹 서버에는 강한 비밀번호를 쓰세요. 웹 서버는 평문 HTTP로 동작하므로 비밀번호가
   LAN에 그대로 전송되고, 앱 옵션과 Kodi 설정(HA 백업 포함)에도 평문으로 저장됩니다.
   다른 곳에 쓰는 비밀번호를 재사용하지 마세요.
 - 신뢰할 수 없는 Kodi 애드온 저장소는 추가하지 마세요.
+- Kodi에서 UPnP나 AirPlay 수신을 켜면 같은 네트워크의 누구나 비밀번호 없이 재생할 수
+  있습니다. 기본값은 꺼짐입니다.
 
 ## Home Assistant 연동
 
@@ -50,6 +51,10 @@ TV는 Kodi가 처음 찾은 연결된 HDMI 포트에 출력됩니다. HDMI 포�
 지원하지 않습니다). 호스트는 Home Assistant 주소, 포트는 `webserver_port`, 사용자명은
 `kodi`, 비밀번호는 `webserver_password`입니다. 마지막 "WebSocket 포트" 단계는 **비워 두고**
 진행하세요. 인증 없는 9090 포트를 열지 않기 때문에 통합은 HTTP 폴링으로 동작합니다.
+
+TV만 끄고 켜려면 Kodi에 `script.cec.control` 같은 CEC 애드온을 설치하고
+`kodi.call_method`로 실행하세요. TV를 꺼도 Kodi는 계속 실행되며, 재생을 시작해도 꺼진
+TV가 저절로 켜지지는 않습니다.
 
 ## 데이터와 네트워크 저장소
 

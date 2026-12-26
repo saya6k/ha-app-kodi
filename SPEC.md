@@ -205,11 +205,11 @@ Supervisor 내부 경로를 쓰지 않는다.
 | `timeout` | `30` | Kodi 정상 종료/DB flush. 이미지 `S6_SERVICES_GRACETIME=20000`과 짝(§4.2) |
 | `host_network` | `true` | Kodi HTTP/JSON-RPC 8080, LAN 원격(HA Kodi 통합) |
 | `udev` | `true` | 호스트 udev DB (`/run/udev`) 읽기 전용 |
-| `full_access` | `true` (프로토타입) | DRM master, CEC, ALSA, V4L2, input. Protection mode off 필요. Phase 3 최소 권한 검토 |
+| `video` / `devices` | `true` / 목록 | `video`가 DRM·V4L2·media·CEC를 허용하고, `devices`로 ALSA HDMI, `/dev/dma_heap/system`(HEVC), `/dev/input/event0`–`15`를 허용. `full_access` 없이 4K HEVC, 패스스루, CEC 확인 (2026-12-26) |
 | `map` | `media:rw`, `share:rw` (문자열) | Network Storage 공유, 미디어 접근(§5.2) |
 | `backup_exclude` | `*/userdata/Thumbnails`, `*/.kodi/temp`, `*/addons/packages` | 재생성 가능한 캐시(썸네일은 GB 단위). 패턴 매칭은 Phase 1에서 검증 |
 | `backup` | 기본(hot) — 미정 | SQLite 핫 백업 정합성 vs cold 백업 시 재생 중단 vs `backup_pre`/`backup_post` 훅. §10 |
-| `audio` | 미사용(false) | Kodi는 ALSA 직접, HA PulseAudio는 LVA 앱용 |
+| `audio` | `true` | HA PulseAudio의 HDMI 카드 점유를 푸는 데만 사용(§7.3). Kodi는 ALSA 직접 |
 
 ### 6.2 옵션/스키마
 
@@ -346,7 +346,7 @@ Supervisor 내부 경로를 쓰지 않는다.
 
 ### 8.1 위협 모델
 
-- 이 앱은 `full_access` + `host_network` + root로 실행된다. **Kodi에서 임의 코드가 실행되면
+- 이 앱은 `host_network` + root로 실행되고 `/media`·`/share`에 쓸 수 있다(`full_access`는 2026-12-26에 제거). **Kodi에서 임의 코드가 실행되면
   곧 Pi 호스트 장악**이다(장치 전체, 호스트 네트워크).
 - Kodi에서 코드를 실행하는 경로: JSON-RPC로 애드온 설치/스크립트 실행(HTTP 8080과
   **무인증 TCP 9090** — Kodi 기본값 `services.esenabled=true`라 `host_network`의 다른 앱이
@@ -355,13 +355,11 @@ Supervisor 내부 경로를 쓰지 않는다.
 - 따라서 다음을 **Phase 1부터** 계약으로 둔다.
   - 웹서버 기본 off. 켜면 비밀번호 필수(비어 있으면 앱 시작 실패), 인증 키는 옵션 소유(§6.3).
   - `services.esenabled`/`services.esallinterfaces`는 매 시작 시 `false`로 강제(옵션 없음).
-  - DOCS에 full_access의 의미(Supervisor 보안 등급 최저), 웹서버 비밀번호의 평문 HTTP 전송과
+  - DOCS에 앱이 쓰는 권한의 의미, 웹서버 비밀번호의 평문 HTTP 전송과
     백업 내 평문 저장, 신뢰할 수 없는 애드온 저장소 금지를 명시.
-- Phase 3에서 `full_access`를 `video: true` + 개별 경로 `devices` + `udev` + 필요한
-  capability 목록(`privileged: [...]`)으로 축소 가능한지 검증하고, 불가한 항목과 사유를
-  문서화한다. `devices`는 glob을 지원하지 않으므로 Phase 0에서 확인한 실제 경로
-  (`/dev/dri/card*`, `renderD128`, `/dev/video19`, `/dev/media*`, `/dev/cec*`, `/dev/snd/*`)를
-  나열한다. AppArmor 프로파일과 컨테이너 내 비루트 사용자로 `kodi.bin` 실행도 검토한다.
+- `full_access`는 `video: true` + `devices` 목록으로 대체했다(§6.1, 실측 통과). `devices`는
+  glob을 지원하지 않아 경로를 나열한다. 추가 capability는 필요 없었다. AppArmor 프로파일과
+  컨테이너 내 비루트 사용자로 `kodi.bin` 실행은 아직 검토하지 않았다.
 - 앱은 HA 토큰/네트워크 저장소 자격 증명을 저장하지 않는다. `hassio_api`는 기본 불필요.
 - 보안 등급 영향(Supervisor security rating)을 DOCS에 명시한다.
 
@@ -376,7 +374,7 @@ Kodi 앱은 HA의 사용자 풀이나 다른 앱의 권한을 자동으로 상�
 | HA `auth_api` 자격 증명 검증 | 선택(미사용) | 앱이 `auth_api: true`일 때 Supervisor `/auth`로 HA 사용자명/비밀번호를 검증할 수 있으나, Kodi 프로필 잠금과 연결하려면 별도 Kodi 애드온/스크립트 개발 필요 |
 | `homeassistant_api` (Core API 프록시) | 미사용(false) | 켜면 앱이 HA 관리자로 동작하므로 보안상 기본 비활성. 필요 시 HA가 Kodi를 제어하는 공식 Kodi 연동(JSON-RPC)을 HA 쪽에서 구성 |
 | `hassio_api` / `hassio_role` | 미사용(false) | `/mounts` API 조회는 `manager` 역할이 필요해 보안 등급이 낮아짐. `/media`·`/share` 파일시스템 경로와 `/proc/self/mountinfo`로 충분하므로 API 권한 불필요 |
-| Linux capabilities / `privileged` | 앱별 독립 | 다른 앱(Assist Satellite 등)의 권한을 물려받지 않음. Kodi 앱 자체의 `full_access`(초안) 또는 Phase 3의 `devices`/`udev`/`privileged` 조합으로만 부여 |
+| Linux capabilities / `privileged` | 앱별 독립 | 다른 앱(Assist Satellite 등)의 권한을 물려받지 않음. Kodi 앱 자체의 `video`/`devices`/`udev`로만 부여 |
 | HA 오디오(PulseAudio, `audio: true`) | 카드 제어에만 사용 | 출력은 ALSA HDMI 직접 사용. Kodi 실행 중 HDMI 카드를 PulseAudio에서 넘겨받는다(§7.3) |
 | Network Storage 자격 증명/uid·gid | Supervisor가 관리 | Kodi 앱은 마운트된 경로만 사용. 마운트 소유권/읽기 전용은 Supervisor 마운트 옵션을 따르고, 앱 컨테이너는 root로 실행되어 접근 |
 | HA 장기 액세스 토큰 | 기본 저장 안 함 | Kodi 내부 HA 연동 애드온이 필요하면 해당 애드온 설정(=`/data/.kodi`)에 최소 권한 토큰을 두는 방안을 별도 검토. 앱 `config.yaml`/옵션에는 두지 않음 |
@@ -421,7 +419,7 @@ Kodi 앱은 HA의 사용자 풀이나 다른 앱의 권한을 자동으로 상�
 
 ### Phase 3 (제품화)
 
-- [ ] `full_access` 없이(또는 불가 사유 문서화) Phase 1–2 기준 통과, Supervisor 보안 등급 기록
+- [x] `full_access` 없이(또는 불가 사유 문서화) Phase 1–2 기준 통과, Supervisor 보안 등급 기록
 - [ ] GHCR 이미지로 설치, 버전 업그레이드/롤백 후 `/data/.kodi` 유지
 
 ### 공통
@@ -449,5 +447,5 @@ Kodi 앱은 HA의 사용자 풀이나 다른 앱의 권한을 자동으로 상�
 | HA audio 플러그인의 HDMI 점유 | 미확인 | Phase 0, TV 연결 상태 |
 | tty1 입력 누출 | 미확인 | Phase 0. 누출 시 USB 키보드 정책 결정 |
 | Kodi 소스 자동 시드(Network Storage) | 보류 | Phase 3 선택 기능 |
-| `full_access` 최소 권한 대체 | 보류 | Phase 3 |
+| `full_access` 최소 권한 대체 | 완료 (2026-12-26) | `video` + `devices` |
 | 대상 TV HDMI 포트 | 사용자 확인 필요 | HDMI0/HDMI1 (한 포트만 연결) |

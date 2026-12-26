@@ -21,10 +21,33 @@ udev: true
 # Only to release the HDMI card from HA's PulseAudio; Kodi itself uses ALSA
 # directly for passthrough (SPEC §7.3).
 audio: true
-# DRAFT: full_access is the simplest way to reach DRM/KMS, CEC, ALSA, V4L2 and
-# input devices during Phase 1 bring-up. It requires Protection mode off.
-# Phase 3 will evaluate narrowing this with devices/video/privileged.
-full_access: true
+# DRM, V4L2, media and CEC devices.
+video: true
+# HDMI audio, the buffer heap for HEVC decoding, and input devices. Supervisor
+# skips paths that do not exist and grants them when they are plugged in.
+devices:
+  - /dev/snd/controlC0
+  - /dev/snd/controlC1
+  - /dev/snd/pcmC0D0p
+  - /dev/snd/pcmC1D0p
+  - /dev/snd/timer
+  - /dev/dma_heap/system
+  - /dev/input/event0
+  - /dev/input/event1
+  - /dev/input/event2
+  - /dev/input/event3
+  - /dev/input/event4
+  - /dev/input/event5
+  - /dev/input/event6
+  - /dev/input/event7
+  - /dev/input/event8
+  - /dev/input/event9
+  - /dev/input/event10
+  - /dev/input/event11
+  - /dev/input/event12
+  - /dev/input/event13
+  - /dev/input/event14
+  - /dev/input/event15
 # String form: "- media: rw" parses as a dict without `type`, which Supervisor
 # silently skips.
 map:
