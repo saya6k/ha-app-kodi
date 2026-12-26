@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Kodi cannot suspend the HAOS host: the power key turns the TV off and on over
+     HDMI-CEC while Kodi keeps running. Loaded after remote.xml and keyboard.xml;
+     keymaps in userdata still win. -->
+<keymap>
+  <global>
+    <remote>
+      <power>CECToggleState</power>
+    </remote>
+    <keyboard>
+      <power>CECToggleState</power>
+      <sleep>CECToggleState</sleep>
+    </keyboard>
+  </global>
+</keymap>

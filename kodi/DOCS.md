@@ -18,7 +18,7 @@ Home Assistant OS(Raspberry Pi 5)에서 Kodi를 실행하는 앱입니다.
 
 | 옵션 | 기본값 | 설명 |
 | --- | --- | --- |
-| `audio_device` | (비움) | ALSA 출력 장치(예: `hdmi:CARD=vc4hdmi0,DEV=0`). 비우면 연결된 HDMI 자동 감지, 연결된 포트가 없으면 `vc4hdmi0` |
+| `audio_device` | (비움) | ALSA 출력 장치(패스스루 포함)(예: `hdmi:CARD=vc4hdmi0,DEV=0`). 비우면 연결된 HDMI 자동 감지, 연결된 포트가 없으면 `vc4hdmi0` |
 | `webserver` | `false` | Kodi HTTP/JSON-RPC 서버 사용 (`webserver_password` 필수) |
 | `webserver_port` | `8080` | Kodi HTTP/JSON-RPC 포트 |
 | `webserver_password` | (비움) | 웹 서버 비밀번호(사용자명은 `kodi`). 웹 서버를 켰는데 비어 있으면 앱이 시작되지 않습니다 |
@@ -71,6 +71,7 @@ TV는 Kodi가 처음 찾은 연결된 HDMI 포트에 출력됩니다. HDMI 포�
 - HA OS 호스트 콘솔/다른 앱과 DRM·CEC·ALSA 장치를 공유하므로 첫 버전은 실험적입니다.
 - Kodi가 실행되는 동안 Home Assistant는 Kodi가 쓰는 HDMI로 소리를 낼 수 없습니다. Kodi를
   정지하면 원래대로 돌아옵니다. USB 스피커 등 다른 오디오 장치는 영향을 받지 않습니다.
+- 리모컨의 전원 키가 Kodi로 전달되면 HDMI-CEC로 TV를 끄거나 켭니다. Kodi는 계속 실행됩니다.
 - Home Assistant의 **HDMI-CEC 통합**을 쓰고 있다면 같은 CEC 어댑터를 두고 충돌합니다.
   둘 중 하나만 사용하세요.
 - HA OS는 HDMI 콘솔에 로그인 없이 `ha` CLI를 띄웁니다. Kodi에서 USB 키보드로 입력한
