@@ -50,6 +50,11 @@ fi
 bashio::log.info "Audio device: ${audio_device}"
 /usr/local/bin/kodi-pulse-card acquire "${audio_device}" \
     || bashio::log.warning "Could not release the card from Home Assistant audio; Kodi may have no sound"
+# HDMI audio cannot be opened for a moment while the refresh rate changes, and
+# Kodi then settles for the ALSA default. Supervisor points that at PulseAudio,
+# silent without the HDMI card; pointed at the same device it fails too, and
+# Kodi retries until HDMI is back.
+printf 'pcm.!default "%s"\n' "${audio_device}" > /data/.asoundrc
 mkdir -p /data/.kodi/userdata
 KODI_AUDIO_DEVICE="${audio_device}" \
 KODI_WEBSERVER="$(bashio::config 'webserver')" \

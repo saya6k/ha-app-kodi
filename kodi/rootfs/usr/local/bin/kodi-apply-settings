@@ -13,6 +13,9 @@ webserver = os.environ["KODI_WEBSERVER"] == "true"
 
 owned = {
     "audiooutput.audiodevice": "ALSA:" + os.environ["KODI_AUDIO_DEVICE"],
+    # Kodi's stored default ("Default") matches no ALSA device, which silently
+    # turns passthrough into decoding.
+    "audiooutput.passthroughdevice": "ALSA:" + os.environ["KODI_AUDIO_DEVICE"],
     "services.webserver": "true" if webserver else "false",
     "services.webserverport": os.environ["KODI_WEBSERVER_PORT"],
     "services.webserverauthentication": "true",

@@ -245,13 +245,15 @@ Supervisor 내부 경로를 쓰지 않는다.
     적용한다.
     - `audiooutput.audiodevice` = `ALSA:` + `audio_device`(또는 자동 감지 값).
       앱은 `--audio-backend=alsa`로 실행한다(PipeWire/PulseAudio 미사용).
+    - `audiooutput.passthroughdevice` = 위와 같은 장치. Kodi 기본값 `Default`는 실제 장치와 맞지
+      않아 패스스루가 오류 없이 디코딩으로 바뀐다. 패스스루 사용 여부와 형식은 GUI 소유.
     - `services.webserver`, `services.webserverport`, `services.webserverauthentication=true`,
       `services.webserverusername=kodi`, `services.webserverpassword`.
     - `services.esenabled=false`, `services.esallinterfaces=false` (옵션 없이 항상 강제).
     - 앱은 이 값들을 로그에 출력하지 않는다(비밀번호 보호, `log_level: debug` 포함). Kodi가 실행 중이 아니므로 Kodi의 종료 시 덮어쓰기와 경쟁하지 않는다.
     Kodi GUI에서 바꾼 값은 다음 시작 때 옵션 값으로 되돌아간다(DOCS에 명시).
   - **GUI 소유 키**: 그 밖의 모든 설정(하드웨어 가속, 해상도/주사율, 자막, 스킨, CEC,
-    패스스루 장치 `audiooutput.passthroughdevice` 등).
+    패스스루 사용 여부와 형식 등).
     앱은 첫 실행 시에도 쓰지 않는다. 필요한 튜닝은 `advancedsettings.xml`로만 한다.
 - 웹서버 관련 키는 보안 계약(§8)이므로 반드시 옵션 소유로 둔다.
 - 로그: `/data/.kodi/temp/kodi.log`, 앱 stdout/stderr는 HA 앱 로그로 전달.
@@ -302,7 +304,9 @@ Supervisor 내부 경로를 쓰지 않는다.
   HDMI sink를 열어 두어 Kodi의 ALSA 출력이 실패한다. 패스스루를 위해 ALSA 직접 출력을 유지하고,
   `kodi-pulse-card`가 Kodi 시작 전 해당 카드의 PulseAudio 프로필만 `off`로 바꿨다가 종료 시
   되돌린다. 이전 프로필은 `/data`에 저장해 강제 종료로 `off`가 남아도 다음 종료 때 복원한다.
-  `audio: true`는 이 제어에만 쓴다. Kodi 실행 중에는 HA가 HDMI로 소리를 낼 수 없다.
+  `audio: true`는 이 제어에만 쓴다. Supervisor가 ALSA `default`를 PulseAudio로 돌려 놓으므로
+  앱이 `/data/.asoundrc`에서 `default`를 같은 HDMI 장치로 바꾼다(주사율 전환 중 열기에 실패한
+  Kodi가 소리 없는 출력으로 넘어가는 것을 막는다). Kodi 실행 중에는 HA가 HDMI로 소리를 낼 수 없다.
 - LVA Assist Satellite 앱은 HA PulseAudio(`audio: true`)로 USB 마이크/스피커 사용.
 
 ### 7.4 HDMI-CEC
