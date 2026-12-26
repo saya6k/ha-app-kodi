@@ -347,7 +347,7 @@ Supervisor 내부 경로를 쓰지 않는다.
 ### 8.1 위협 모델
 
 - 이 앱은 `host_network` + root로 실행되고 `/media`·`/share`에 쓸 수 있다(`full_access`는 2026-12-26에 제거). **Kodi에서 임의 코드가 실행되면
-  곧 Pi 호스트 장악**이다(장치 전체, 호스트 네트워크).
+  허용된 장치, 호스트 네트워크, 공유 폴더가 모두 노출된다.**
 - Kodi에서 코드를 실행하는 경로: JSON-RPC로 애드온 설치/스크립트 실행(HTTP 8080과
   **무인증 TCP 9090** — Kodi 기본값 `services.esenabled=true`라 `host_network`의 다른 앱이
   `127.0.0.1:9090`으로 접근 가능), EventServer 입력으로 UI 조작, 신뢰할 수 없는 애드온 저장소,

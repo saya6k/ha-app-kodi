@@ -1,4 +1,4 @@
-# DRAFT — Phase 0/1 bring-up image for the Kodi Home Assistant app.
+# Kodi Home Assistant app for Raspberry Pi 5.
 #
 # Kodi, FFmpeg, libcec (and Mesa where newer) come from the Raspberry Pi apt
 # repository ("rpt" builds, epoch 3: wins over Debian's epoch 2 packages).
