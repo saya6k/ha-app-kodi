@@ -12,8 +12,6 @@ arch:
 machine:
   - raspberrypi5-64
 init: false
-startup: application
-boot: auto
 # Kodi needs time to stop cleanly and flush its databases.
 timeout: 30
 host_network: true
