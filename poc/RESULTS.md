@@ -170,3 +170,22 @@ HA SSH 애드온 컨테이너에서는 `/dev`와 호스트 프로세스가 보�
   속도·화면은 미확인(TV 연결 후).
 - 용도: kodi-extras의 `plugin.video.chzzk`(두 inputstream 필수, 실시간 TV는 iptvsimple).
   threadbridge·atmos67은 systemd/sudo/OSMC `.deb`에 의존해 이 앱에서는 동작하지 않는다.
+
+## 2026-12-26 TV 연결 결과
+
+HDMI-A-2에 1080p SDR TV(KTC 43인치, EDID 오디오: LPCM 2ch, AC-3 5.1)를 연결해 확인했다.
+
+| 항목 | 결과 |
+| --- | --- |
+| 영상 | GBM 1920x1080@60, `HDMI-A-2` 자동 선택, 홈 화면 표시(육안 확인) |
+| HA PulseAudio 점유 | 유휴(`IDLE`)에서도 `vc4hdmi1`을 열어 두어 Kodi 오디오 실패. 카드 프로필 `off`로 해결(`kodi-pulse-card`), 종료 시 복원 |
+| CEC | TV 리모컨 입력 동작. `/dev/cec1`로 TV 끄기 약 6초, 켜기 약 16초(Kodi는 계속 실행) |
+| HEVC 1080p30 10-bit / 4K24 10-bit / 4K60 8-bit | 모두 `ff-hevc-drm_prime`, 실시간 재생, CPU 약 2/3/5%. 출력은 1080p, 드롭프레임 미측정 |
+| PCM 디코딩 | E-AC-3, DTS, DTS-HD MA, TrueHD, AAC, FLAC 재생 |
+| AC-3 패스스루 | `pt-ac3`, ALSA `AES0=0x06`, 49초 전체 재생(소리는 직접 들어 확인하지 않음). 저장된 `passthroughdevice=Default`로는 디코딩으로 바뀌어 옵션 소유 키로 옮김 |
+| AV 싱크 | 플래시와 소리 일치(육안) |
+| 주사율 전환 중 오디오 | HDMI 장치를 순간적으로 열지 못하면 Kodi가 ALSA `default`(PulseAudio 빈 출력)로 넘어가 무음. `/data/.asoundrc`로 `default`를 HDMI로 지정. HDMI를 약 0.25초 가로채 실패를 만들면 0.5초 뒤 다시 열고 재생이 약 4초 늦게 시작, 5초 가로채면 그 재생은 멈춘 채 회복하지 못함(다시 재생하면 정상) |
+| 치지직 라이브 | FFmpeg 7.1.1+가 `.m4v` HLS 세그먼트를 거부해 실패. `plugin.video.chzzk` 0.8.1에서 해결 |
+
+미확인: 4K/HDR 출력, E-AC-3·DTS·TrueHD 패스스루(지원 리시버 필요), USB 키보드 입력의 tty1 누출,
+TV를 끈 채 부팅, 강제 종료 후 PulseAudio 프로필 복원(스텁으로만 확인).

@@ -79,7 +79,7 @@ CEC/V4L2/ALSA를 실제로 쓸 수 있는지, 그리고 런타임이 HW 디코�
 - [ ] HEVC 8/10-bit 4K, HDR 출력(가능 범위), H.264 1080p 소프트웨어 디코딩.
 - [ ] 오디오 포맷(AAC/AC3/DTS 디코드·패스스루), AV sync.
 - [ ] 주사율 전환(23.976/24/25/50/60), 디인터레이스, 한글 자막(CJK 폰트 패키지 추가).
-- [ ] 패스스루 장치(`audiooutput.passthroughdevice`)는 GUI 소유 — 동작 확인.
+- [ ] 패스스루: AC-3 확인(poc/RESULTS.md). E-AC-3/DTS/TrueHD는 지원 리시버 연결 후 확인.
 - 성공 기준: SPEC §9 Phase 2.
 
 ### Phase 3 — 제품화
