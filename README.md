@@ -20,7 +20,7 @@ Raspberry Pi 5의 Home Assistant OS(HAOS 18.x, aarch64) 위에서 Kodi를 실행
 - **하드웨어 디코딩**: `/dev/video19` (`rpi-hevc-dec`) + rpi-ffmpeg V4L2 Request API로
   HEVC/H.265 4K 하드웨어 디코딩 (Pi 5는 H.264 하드웨어 디코더가 없어 소프트웨어 디코딩)
 - **HDMI 오디오**: ALSA HDMI PCM 출력과 패스스루
-- **원격 제어/영속 데이터**: Kodi HTTP/JSON-RPC, `/data`에 Kodi 프로필 보존
+- **원격 제어/영속 데이터**: Kodi HTTP/JSON-RPC, 설정은 앱 설정 폴더(`app_config`)에, 애드온과 라이브러리는 `/data`에 보존
 
 ## 릴리스
 

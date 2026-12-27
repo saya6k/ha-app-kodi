@@ -9,7 +9,7 @@
 ## 1. 목표
 
 HAOS 18.x / Raspberry Pi 5에서 Kodi를 HA App으로 실행해 HDMI 영상·오디오, CEC 리모컨,
-HEVC 하드웨어 디코딩, `/data` 영속화, HA Network Storage 공유를 지원한다(SPEC §1 R1–R10).
+HEVC 하드웨어 디코딩, 설정(`app_config`)·데이터(`/data`) 영속화, HA Network Storage 공유를 지원한다(SPEC §1 R1–R10).
 
 ## 2. 현재 상태와 우선순위
 
@@ -68,7 +68,7 @@ CEC/V4L2/ALSA를 실제로 쓸 수 있는지, 그리고 런타임이 HW 디코�
   `kodi-apply-settings`(python3, Kodi 의존성으로 이미 설치됨). 2026-12-21 HA에서 ES/9090 미기동 확인.
 - [x] 웹서버 보안 계약 검증(기본 off, 빈 비밀번호 시 시작 실패, 인증 401/200). 2026-12-21
 - [ ] HDMI 영상/오디오, CEC, 인증된 JSON-RPC, 9090/9777 닫힘, HA Kodi 통합 수동 등록.
-- [ ] `/data/.kodi` 영속화, `timeout: 30` 내 정지(S6 gracetime 20초), 종료 코드 정책(SPEC §4.2).
+- [ ] `/config` 설정과 `/data` 영속화, `timeout: 30` 내 정지(S6 gracetime 20초), 종료 코드 정책(SPEC §4.2).
 - [ ] `backup_exclude` 패턴 검증(백업 tar 목록), 복원 테스트, `backup: cold`/hot/`backup_pre` 결정.
 - [ ] TV 꺼진 상태 재부팅, Assist Satellite 공존(R9).
 - [ ] 이미지 정리: `dbus`/`udev`/`jq` 패키지 필요 여부 확인 후 불필요하면 제거.
