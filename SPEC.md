@@ -20,7 +20,7 @@ HDMI로 연결된 TV에서 미디어 센터로 사용할 수 있게 한다.
 | R3 | HDMI-CEC 리모컨 입력(탐색/선택/재생/뒤로) |
 | R4 | 하드웨어 디코딩: Raspberry Pi 5 `rpi-hevc-dec`를 이용한 HEVC/H.265 4K |
 | R5 | 입력: CEC, USB 리모컨/키보드, LAN 원격 제어(인증된 HTTP/JSON-RPC) |
-| R6 | 데이터 영속화: Kodi 프로필/DB를 `/data`에 저장, HA 백업에 포함(재생성 가능한 캐시 제외) |
+| R6 | 데이터 영속화: 설정은 `app_config`(`/config`), 애드온·DB는 `/data`에 저장. HA 백업에는 설정과 DB 포함 |
 | R7 | Home Assistant Network Storage 공유: `usage: share`/`media` 마운트를 Kodi에서 경로로 접근 |
 | R8 | HA App 수명주기 준수: 설치/시작/정지/재시작/업데이트/백업, 옵션 스키마와 번역 |
 | R9 | HA OS Pi 5에서 기존 앱(특히 Assist Satellite/LVA)과 공존 |
@@ -85,7 +85,8 @@ HAOS Supervisor
    ├─ /dev/cec0 | /dev/cec1 → libcec (Linux CEC API)
    ├─ ALSA hdmi:CARD=vc4hdmi0|vc4hdmi1 → HDMI 오디오
    ├─ /dev/input/* + /run/udev → libinput
-   ├─ /data/.kodi → 프로필·DB·로그 (앱 백업 포함, 캐시 제외)
+   ├─ /config (app_config) → 설정(userdata), 앱 백업 포함
+   ├─ /data → DB (앱 백업 포함), 애드온·썸네일·로그 (앱 백업 제외)
    ├─ /media/<name> → HA Network Storage (usage: media)
    ├─ /share/<name> → HA Network Storage (usage: share)
    └─ host_network: HTTP/JSON-RPC 8080 (기본 off, 비밀번호 필수). EventServer 9777/udp와
@@ -104,7 +105,7 @@ Supervisor 컨테이너 시작 (init:false → /init S6)
 └─ s6-rc service `kodi` (longrun, dependencies.d/base)
    run:
    1. 옵션 로드: /data/options.json (bashio::config), 보안 검증(§8)
-   2. /data/.kodi 디렉터리 준비, 옵션 소유 키 적용(§6.3)
+   2. /config·/data 준비(0.1.0의 userdata는 /config로 이전), 옵션 소유 키 적용(§6.3)
    3. kodi.bin 위치 탐색(/usr/lib/<multiarch>/kodi/kodi.bin)
    4. exec kodi.bin --standalone --windowing=gbm [인자]
    finish:
@@ -181,8 +182,9 @@ Supervisor 내부 경로를 쓰지 않는다.
 | --- | --- | --- |
 | `/media/<name>` | HA Network Storage `usage: media` | **미디어 라이브러리 기본 루트**(영화/드라마/음악) |
 | `/share/<name>` | HA Network Storage `usage: share` | 공유 파일/녹화/다운로드 등 미디어 보조 경로 |
-| `/data/.kodi` | 앱 전용 데이터 | Kodi 프로필·DB·썸네일·로그 전용. 미디어 저장 경로로 쓰지 않음 |
-| `/data` | 앱 전용 데이터 | 영속 데이터. HA 백업에 포함(캐시는 `backup_exclude`) |
+| `/config` | 앱 설정 폴더(`app_config`) | Kodi 설정(userdata) 전용. HA 백업에 포함 |
+| `/data/.kodi`, `/data/Database`, `/data/Thumbnails` | 앱 전용 데이터 | 애드온·DB·썸네일·로그 전용. 미디어 저장 경로로 쓰지 않음. DB만 백업 |
+| `/data` | 앱 전용 데이터 | 영속 데이터. 위 항목(`backup_exclude`) 외에는 HA 백업에 포함 |
 | `smb://`, `nfs://`, `upnp://` 등 | Kodi VFS 원격 소스 | Kodi가 직접 접속(OS 마운트 아님). 자격 증명은 Kodi 프로필에 저장됨 |
 
 - Kodi `sources.xml`에는 `/media/...`, `/share/...` 컨테이너 경로를 기록한다.
@@ -206,8 +208,8 @@ Supervisor 내부 경로를 쓰지 않는다.
 | `host_network` | `true` | Kodi HTTP/JSON-RPC 8080, LAN 원격(HA Kodi 통합) |
 | `udev` | `true` | 호스트 udev DB (`/run/udev`) 읽기 전용 |
 | `video` / `devices` | `true` / 목록 | `video`가 DRM·V4L2·media·CEC를 허용하고, `devices`로 ALSA HDMI, `/dev/dma_heap/system`(HEVC), `/dev/input/event0`–`15`를 허용. `full_access` 없이 4K HEVC, 패스스루, CEC 확인 (2026-12-26) |
-| `map` | `media:rw`, `share:rw` (문자열) | Network Storage 공유, 미디어 접근(§5.2) |
-| `backup_exclude` | `*/userdata/Thumbnails`, `*/.kodi/temp`, `*/addons/packages` | 재생성 가능한 캐시(썸네일은 GB 단위). 패턴 매칭은 Phase 1에서 검증 |
+| `map` | `media:rw`, `share:rw`, `app_config:rw` (문자열) | Network Storage 공유, 미디어 접근(§5.2), Kodi 설정(§6.3) |
+| `backup_exclude` | `*/.kodi/addons`, `*/.kodi/temp`, `*/*_kodi/Thumbnails` | 설정과 라이브러리 DB(시청 기록)만 백업. 압축 전 애드온 약 125 MB, 비디오 DB 약 168 MB, 설정 2–3 MB (2026-12-27 백업). 복원하면 애드온은 다시 설치 |
 | `backup` | 기본(hot) — 미정 | SQLite 핫 백업 정합성 vs cold 백업 시 재생 중단 vs `backup_pre`/`backup_post` 훅. §10 |
 | `audio` | `true` | HA PulseAudio의 HDMI 카드 점유를 푸는 데만 사용(§7.3). Kodi는 ALSA 직접 |
 
@@ -239,7 +241,10 @@ Supervisor 내부 경로를 쓰지 않는다.
 
 ### 6.3 Kodi 프로필/설정 소유권
 
-- `HOME=/data`, 프로필은 `/data/.kodi`.
+- `HOME=/data`, 프로필은 `/data/.kodi`. 그 안의 `userdata`는 `/config`(app_config)로, `userdata`의
+  `Database`와 `Thumbnails`는 다시 `/data`로 가는 심볼릭 링크다. 설정 파일은 목록을 정해 두지 않아도
+  모두 `/config`에 생기고, 애드온·DB·썸네일은 `/data`에 남는다. 0.1.0의 `userdata`는 첫 시작 때
+  옮긴다. Samba 등에서 설정 안의 평문 비밀번호가 보이므로 DOCS에 알린다.
 - **기준(source of truth) 규칙**: 설정 키를 두 그룹으로 나눈다.
   - **옵션 소유 키**: 앱이 **매 시작 시 Kodi 실행 전에** `userdata/guisettings.xml`에
     적용한다.
@@ -377,7 +382,7 @@ Kodi 앱은 HA의 사용자 풀이나 다른 앱의 권한을 자동으로 상�
 | Linux capabilities / `privileged` | 앱별 독립 | 다른 앱(Assist Satellite 등)의 권한을 물려받지 않음. Kodi 앱 자체의 `video`/`devices`/`udev`로만 부여 |
 | HA 오디오(PulseAudio, `audio: true`) | 카드 제어에만 사용 | 출력은 ALSA HDMI 직접 사용. Kodi 실행 중 HDMI 카드를 PulseAudio에서 넘겨받는다(§7.3) |
 | Network Storage 자격 증명/uid·gid | Supervisor가 관리 | Kodi 앱은 마운트된 경로만 사용. 마운트 소유권/읽기 전용은 Supervisor 마운트 옵션을 따르고, 앱 컨테이너는 root로 실행되어 접근 |
-| HA 장기 액세스 토큰 | 기본 저장 안 함 | Kodi 내부 HA 연동 애드온이 필요하면 해당 애드온 설정(=`/data/.kodi`)에 최소 권한 토큰을 두는 방안을 별도 검토. 앱 `config.yaml`/옵션에는 두지 않음 |
+| HA 장기 액세스 토큰 | 기본 저장 안 함 | Kodi 내부 HA 연동 애드온이 필요하면 해당 애드온 설정(=`/config`)에 최소 권한 토큰을 두는 방안을 별도 검토. 앱 `config.yaml`/옵션에는 두지 않음 |
 
 ## 9. 검증 및 인수 기준
 
@@ -401,10 +406,10 @@ Kodi 앱은 HA의 사용자 풀이나 다른 앱의 권한을 자동으로 상�
 - [ ] 웹서버 off 기본값, `webserver: true` + 빈 비밀번호 시 시작 실패, 비밀번호 설정 시 JSON-RPC 인증 동작
 - [ ] 9090/tcp(JSON-RPC)와 9777/udp(EventServer)가 열려 있지 않음(`ss -lntup`)
 - [ ] HA Kodi 통합을 호스트/포트 수동 등록 후 인증해 제어
-- [ ] `/data/.kodi` 재시작 후 유지, 앱 중지(30초 내, DB 손상 없음)/재시작 정상
+- [ ] `/config`·`/data` 재시작 후 유지, 앱 중지(30초 내, DB 손상 없음)/재시작 정상
 - [ ] 종료 코드 정책(§4.2): Exit → 앱 정지, 크래시 → 오류 코드로 앱 정지
-- [ ] `backup_exclude` 패턴이 실제로 썸네일/temp/packages를 제외(백업 tar 목록 확인)
-- [ ] 백업 **복원** 후 프로필/라이브러리 DB 정상, 썸네일 재생성(`Textures13.db` 처리 결정)
+- [ ] `backup_exclude` 패턴이 실제로 애드온/썸네일/temp를 제외하고 DB는 포함(백업 tar 목록 확인)
+- [ ] 백업 **복원** 후 설정/라이브러리 DB 정상, 애드온 재설치 가능
 - [ ] `/share/<name>`, `/media/<name>`의 HA Network Storage 파일 재생
 - [ ] 마운트 비활성 시 무크래시, `read_only: true` 마운트 쓰기 거부, 앱 실행 중 추가한 마운트의 반영 여부
 - [ ] TV 꺼진 상태에서 HAOS 재부팅 후 TV를 켜면 Kodi 화면 표시
@@ -420,7 +425,7 @@ Kodi 앱은 HA의 사용자 풀이나 다른 앱의 권한을 자동으로 상�
 ### Phase 3 (제품화)
 
 - [x] `full_access` 없이(또는 불가 사유 문서화) Phase 1–2 기준 통과, Supervisor 보안 등급 기록
-- [ ] GHCR 이미지로 설치, 버전 업그레이드/롤백 후 `/data/.kodi` 유지
+- [ ] GHCR 이미지로 설치, 버전 업그레이드/롤백 후 `/config`·`/data` 유지
 
 ### 공통
 

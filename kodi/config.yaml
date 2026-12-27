@@ -51,11 +51,14 @@ devices:
 map:
   - media:rw
   - share:rw
-# Regenerable data; thumbnails alone can reach several GB.
+  # Kodi settings (userdata).
+  - app_config:rw
+# Back up the settings and the library: add-ons can be installed again and
+# thumbnails downloaded. Matched against the host paths, which end in <repository>_kodi.
 backup_exclude:
-  - "*/userdata/Thumbnails"
+  - "*/.kodi/addons"
   - "*/.kodi/temp"
-  - "*/addons/packages"
+  - "*/*_kodi/Thumbnails"
 options:
   audio_device: ""
   webserver: false

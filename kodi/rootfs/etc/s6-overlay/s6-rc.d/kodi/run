@@ -9,7 +9,36 @@
 set -euo pipefail
 
 export HOME=/data
-mkdir -p /data/.kodi
+mkdir -p /data/.kodi /data/Database /data/Thumbnails
+
+# Only the settings (userdata) live in the app's config folder. The library
+# stays in /data, and so do add-ons and thumbnails, which can be downloaded
+# again and are left out of the backup (backup_exclude).
+userdata=/data/.kodi/userdata
+rm -rf "${userdata}.old"
+if [ -d "${userdata}" ] && [ ! -L "${userdata}" ]; then
+    # A profile from 0.1.0, or from a backup of it. The original stays until
+    # everything is copied, so an interrupted move starts over.
+    bashio::log.info "Moving the Kodi settings to the app config folder"
+    for name in Database Thumbnails; do
+        if [ -d "${userdata}/${name}" ]; then
+            rm -rf "/data/${name}"
+            mv "${userdata}/${name}" "/data/${name}"
+        fi
+    done
+    rm -rf /config/.migrating
+    cp -a "${userdata}" /config/.migrating
+    find /config/.migrating -mindepth 1 -maxdepth 1 -print0 | while IFS= read -r -d '' item; do
+        rm -rf "/config/${item##*/}"
+        mv "${item}" /config/
+    done
+    rmdir /config/.migrating
+    mv "${userdata}" "${userdata}.old"
+    rm -rf "${userdata}.old"
+fi
+ln -sfn /config "${userdata}"
+ln -sfn /data/Database /config/Database
+ln -sfn /data/Thumbnails /config/Thumbnails
 
 # rpi-ffmpeg wants /dev/dma_heap/vidbuf_cached (the system heap on Pi 5) and
 # otherwise falls back to linux,cma, which is too small on HAOS. The container
@@ -55,12 +84,11 @@ bashio::log.info "Audio device: ${audio_device}"
 # silent without the HDMI card; pointed at the same device it fails too, and
 # Kodi retries until HDMI is back.
 printf 'pcm.!default "%s"\n' "${audio_device}" > /data/.asoundrc
-mkdir -p /data/.kodi/userdata
 KODI_AUDIO_DEVICE="${audio_device}" \
 KODI_WEBSERVER="$(bashio::config 'webserver')" \
 KODI_WEBSERVER_PORT="$(bashio::config 'webserver_port')" \
 KODI_WEBSERVER_PASSWORD="$(bashio::config 'webserver_password' '')" \
-    /usr/local/bin/kodi-apply-settings /data/.kodi/userdata/guisettings.xml
+    /usr/local/bin/kodi-apply-settings /config/guisettings.xml
 
 log_level="$(bashio::config 'log_level' 'info')"
 
