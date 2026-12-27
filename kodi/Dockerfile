@@ -52,6 +52,7 @@ RUN \
         cec-utils \
         dbus \
         ffmpeg \
+        fonts-noto-cjk \
         fonts-noto-core \
         fonts-noto-mono \
         fonts-roboto-unhinted \
